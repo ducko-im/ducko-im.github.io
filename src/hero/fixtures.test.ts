@@ -101,12 +101,12 @@ describe('stateFor', () => {
     ]);
   });
 
-  it('gives the draft to the first tab only, and an edit takes its message’s text over the draft', () => {
+  it('gives the draft to the first tab only, and opens an edit with its message’s text beside the draft', () => {
     const filled = stateFor('chat-input-filled', content({ 'chat-input-filled': { tabs: ['lena', 'marco'], input: 'On my way' } }), 500);
-    expect(filled.conversations.lena.composer.draft).toBe('On my way');
-    expect(filled.conversations.marco.composer.draft).toBe('');
+    expect(filled.conversations.lena.draft).toBe('On my way');
+    expect(filled.conversations.marco.draft).toBe('');
     const editing = stateFor('chat-editing', content({ 'chat-editing': { input: 'On my way', editing: 'OUT' } }), 500);
-    expect(editing.conversations.lena.composer).toEqual({ draft: 'See you there', editingMessageId: 'OUT' });
+    expect(editing.conversations.lena).toMatchObject({ draft: 'On my way', edit: { messageId: 'OUT', text: 'See you there' } });
   });
 
   it('refuses a Dock state that names no key window', () => {

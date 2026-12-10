@@ -52,9 +52,10 @@ export interface Message {
   action: boolean;
 }
 
-export interface Composer {
-  draft: string;
-  editingMessageId: string | null;
+/** A sent message opened for editing in its bubble, apart from the composer's draft. */
+export interface MessageEdit {
+  messageId: string;
+  text: string;
 }
 
 export interface Conversation {
@@ -63,7 +64,8 @@ export interface Conversation {
   messages: Message[];
   unread: number;
   typing: boolean;
-  composer: Composer;
+  draft: string;
+  edit: MessageEdit | null;
   /** A reply is owed for these outgoing messages, answered together. It survives going offline and resumes on reconnect. */
   pendingReply: { messageIds: string[]; egg: boolean } | null;
 }

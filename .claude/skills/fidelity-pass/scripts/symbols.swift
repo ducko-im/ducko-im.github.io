@@ -1,8 +1,9 @@
 import AppKit
 
 // Exports the SF Symbols the windows show as SVG path data, taken from the glyphs AppKit draws on this Mac. Run it on a
-// Mac with the macOS release the captures were taken on, outside the sandbox, which renders symbols differently. Each
-// glyph is checked against AppKit's own rendering of the symbol at 2x before it is written.
+// Mac with the macOS release the captures were taken on, outside the sandbox, which renders symbols differently. On
+// another release, keep its output only when no unchanged table entry's path changed. Each glyph is checked against
+// AppKit's own rendering of the symbol at 2x before it is written.
 // Usage: swift symbols.swift <out.ts>
 //        swift symbols.swift --png <out-dir> <symbol> <point-size> <weight>   (one candidate at 2x, for matching)
 
@@ -36,8 +37,9 @@ let table: [(key: String, symbol: String, font: Font)] = [
     ("chevronDownMenu", "chevron.down", .system(7.6, .heavy)), // the borderless menu's indicator, matched against chat-key
     ("pencilSubject", "pencil", .style(.caption1)), // RoomSubjectView
     ("checkmarkDelivery", "checkmark", .style(.caption2)), // MessageMetadataView
-    ("pencilEdit", "pencil", .style(.body)), // ReplyComposeBar
-    ("xmarkCircleFill", "xmark.circle.fill", .style(.body)), // ReplyComposeBar and the tab's close button
+    ("xmarkCircleFill", "xmark.circle.fill", .style(.body)), // the tab's close button
+    ("xmarkCircleFillEdit", "xmark.circle.fill", .style(.title3)), // MessageEditBubble's Cancel
+    ("checkmarkCircleFillEdit", "checkmark.circle.fill", .style(.title3)), // MessageEditBubble's Save
     ("paperclip", "paperclip", .style(.title3)), // MessageInputView
     ("arrowUpCircleFill", "arrow.up.circle.fill", .style(.title2)), // MessageInputView
     ("number", "number", .style(.body)), // ConversationActivitySlot in a tab

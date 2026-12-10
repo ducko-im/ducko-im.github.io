@@ -197,7 +197,7 @@
       "id": "chat-editing",
       "window": "chat",
       "appearances": ["light", "dark"],
-      "description": "Editing message bar above the field with the original text loaded"
+      "description": "The last own message edited in its bubble, with Cancel and Save under it and the other messages dimmed"
     },
     {
       "id": "chat-offline",

@@ -3,7 +3,7 @@ import type { Engine } from './engine';
 import { STORY, type StoryStep } from './script';
 import type { Timers } from './timers';
 
-export type PauseReason = 'draft' | 'hidden' | 'offscreen' | 'offline' | 'intro';
+export type PauseReason = 'draft' | 'edit' | 'hidden' | 'offscreen' | 'offline' | 'intro';
 
 const OWNER = 'ambient';
 

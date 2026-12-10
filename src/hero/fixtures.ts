@@ -1,6 +1,6 @@
 import manifest from '../../reference/states.json';
 import { isAction } from './commands';
-import { EMPTY_COMPOSER, FIXTURE_NOW, initialState } from './data';
+import { EMPTY_INPUT, FIXTURE_NOW, initialState } from './data';
 import { TAB_BAR_INSET } from './tabs';
 import type { Contact, Conversation, Group, HeroState, Message, MessageStatus, Participant, Presence, Room } from './types';
 
@@ -87,7 +87,7 @@ function resolve<T>(value: T | undefined, reference: string): T {
 }
 
 function emptyConversation(id: string, kind: Conversation['kind']): Conversation {
-  return { id, kind, messages: [], unread: 0, typing: false, composer: { ...EMPTY_COMPOSER }, pendingReply: null };
+  return { id, kind, messages: [], unread: 0, typing: false, ...EMPTY_INPUT, pendingReply: null };
 }
 
 function message(content: Content, conversation: ContentConversation, m: ContentMessage): Message {
@@ -182,8 +182,8 @@ export function stateFor(id: string, content: Content, chatWidth: number): HeroS
       active?.messages.findLast((m) => m.direction === 'out'),
       'last outgoing message',
     ).status = spec.lastOutgoingStatus;
-  if (active && spec.input) active.composer.draft = spec.input;
-  if (active && spec.editing) active.composer = { draft: activeMessage(spec.editing).body, editingMessageId: spec.editing };
+  if (active && spec.input) active.draft = spec.input;
+  if (active && spec.editing) active.edit = { messageId: spec.editing, text: activeMessage(spec.editing).body };
 
   const { hover, select, menu } = spec;
   let forcedHover: HeroState['forcedHover'] = null;

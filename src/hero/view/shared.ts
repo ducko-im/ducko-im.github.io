@@ -1,5 +1,5 @@
-import { DUCK_AVATAR, EMPTY_COMPOSER, PRESENCE_LABELS } from '../data';
-import type { Avatar, Conversation, HeroState, Message, Participant, Presence, Room } from '../types';
+import { DUCK_AVATAR, PRESENCE_LABELS } from '../data';
+import type { Avatar, Conversation, HeroState, Participant, Presence, Room } from '../types';
 import { escapeHtml } from './escape';
 import { icon } from './icons';
 import { tw } from './tw';
@@ -70,11 +70,9 @@ export function activityIndicator(conversation: Conversation, idle: string): str
 }
 
 /** What the composer shows for the active conversation. The server renders it and the client syncs the live textarea to it. */
-export function composerView(state: HeroState): { draft: string; editing: Message | undefined; canSend: boolean } {
-  const conversation = activeConversation(state);
-  const { draft, editingMessageId } = conversation?.composer ?? EMPTY_COMPOSER;
-  const editing = editingMessageId === null ? undefined : conversation?.messages.find((m) => m.id === editingMessageId);
-  return { draft, editing, canSend: draft.trim() !== '' };
+export function composerView(state: HeroState): { draft: string; canSend: boolean } {
+  const draft = activeConversation(state)?.draft ?? '';
+  return { draft, canSend: draft.trim() !== '' };
 }
 
 export function totalUnread(state: HeroState): number {

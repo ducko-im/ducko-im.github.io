@@ -7,7 +7,8 @@ export interface BubblePoint {
   y: number;
 }
 
-function layerScale(layer: HTMLElement, layerRect = layer.getBoundingClientRect()): number {
+/** How far the hero's scale shrinks `layer` on screen. */
+export function layerScale(layer: HTMLElement, layerRect = layer.getBoundingClientRect()): number {
   return layerRect.width / layer.offsetWidth;
 }
 

@@ -32,8 +32,10 @@
   --font-display: var(--font-rounded);
 
   --color-window: var(--mac-window);
-  --color-edit-bar: var(--mac-edit-bar);
+  --color-window-background: var(--mac-window-background);
   --color-label: var(--mac-label);
+  --color-field-text: var(--mac-field-text);
+  --color-insertion-point: var(--mac-insertion-point);
   --color-secondary-label: var(--mac-secondary-label);
   --color-tertiary-label: var(--mac-tertiary-label);
   --color-separator: var(--mac-separator);
@@ -80,8 +82,11 @@
 
     /* macOS system colors */
     --mac-window: #ffffff;
-    --mac-edit-bar: #ffffff;
+    --mac-window-background: #ffffff;
     --mac-label: rgb(0 0 0 / 0.85);
+    --mac-field-text: #000000;
+    /* The captures draw the caret in this blue in dark too, so it has no dark value. */
+    --mac-insertion-point: #007aff;
     --mac-secondary-label: rgb(0 0 0 / 0.5);
     --mac-tertiary-label: rgb(0 0 0 / 0.26);
     --mac-hover-fill: rgb(0 0 0 / 0.085);
@@ -123,8 +128,9 @@
       --mac-separator: #393939;
 
       --mac-window: #232323;
-      --mac-edit-bar: #1e1e1e;
+      --mac-window-background: #1e1e1e;
       --mac-label: rgb(255 255 255 / 0.85);
+      --mac-field-text: #ffffff;
       --mac-secondary-label: rgb(255 255 255 / 0.55);
       --mac-tertiary-label: rgb(255 255 255 / 0.25);
       --mac-hover-fill: rgb(255 255 255 / 0.085);

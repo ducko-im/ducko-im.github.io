@@ -162,8 +162,8 @@ describe('renderTabs', () => {
 });
 
 describe('renderComposer', () => {
-  function composer(draft: string, editingMessageId: string | null = null): Document {
-    return dom(renderComposer(state((s) => (s.conversations.lena.composer = { draft, editingMessageId }))));
+  function composer(draft: string): Document {
+    return dom(renderComposer(state((s) => (s.conversations.lena.draft = draft))));
   }
 
   it('escapes the draft and enables sending only for a non-blank draft', () => {
@@ -176,15 +176,33 @@ describe('renderComposer', () => {
   it('enables sending while offline', () => {
     const offline = state((s) => {
       s.ownPresence = 'offline';
-      s.conversations.lena.composer.draft = 'hi';
+      s.conversations.lena.draft = 'hi';
     });
     const doc = dom(renderComposer(offline));
     expect(doc.querySelector('[data-action="send"]')!.hasAttribute('disabled')).toBe(false);
   });
+});
 
-  it('shows the edit bar only while editing', () => {
-    expect(composer('hi').querySelector('[data-edit-bar]')!.hasAttribute('hidden')).toBe(true);
-    expect(composer('See you there', 'lena-1375').querySelector('[data-edit-bar]')!.hasAttribute('hidden')).toBe(false);
+describe('the edited bubble', () => {
+  function timeline(text: string): Document {
+    return dom(renderTimeline(state((s) => (s.conversations.lena.edit = { messageId: 'lena-1375', text }))));
+  }
+
+  it('puts an editor with Cancel and Save in place of the bubble and its metadata, and dims the other messages', () => {
+    const doc = timeline('<b>See</b> you');
+    const row = doc.querySelector('[data-message-id="lena-1375"]')!;
+    expect(row.querySelector('[data-bubble]')).toBeNull();
+    expect(row.querySelector('textarea')!.value).toBe('<b>See</b> you');
+    expect(row.querySelector('[data-action="cancel-edit"]')).not.toBeNull();
+    expect(row.textContent).not.toContain(':');
+    expect(row.classList.contains('opacity-45')).toBe(false);
+    const others = [...doc.querySelectorAll('[data-message-id]')].filter((r) => r !== row);
+    expect(others.every((r) => r.classList.contains('opacity-45'))).toBe(true);
+  });
+
+  it('disables Save while the text is blank', () => {
+    expect(timeline(' \n ').querySelector('[data-action="save-edit"]')!.hasAttribute('disabled')).toBe(true);
+    expect(timeline('hi').querySelector('[data-action="save-edit"]')!.hasAttribute('disabled')).toBe(false);
   });
 });
 

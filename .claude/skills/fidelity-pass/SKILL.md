@@ -49,7 +49,7 @@ A state whose content no longer resolves shows its error on its `/lab/` card ins
 
 ## Step 5: Tune
 
-Work through the regions in this order, light first, then dark: window chrome (corner radius, title bar, traffic lights, key and inactive), Contacts header and rows, group headers, selection, chat header, offline strip, bubbles and metadata, edit bar, composer, tab bar, menus and hovers, Dock badge.
+Work through the regions in this order, light first, then dark: window chrome (corner radius, title bar, traffic lights, key and inactive), Contacts header and rows, group headers, selection, chat header, offline strip, bubbles and metadata, edited bubble, composer, tab bar, menus and hovers, Dock badge.
 
 Allowed edits:
 
@@ -62,7 +62,9 @@ Allowed edits:
 - `src/hero/data.ts`, for the live hero's own roster and copy
 - `WINDOW_SIZES`, only under Step 4's size condition
 
-The icons are SF Symbols exported from this Mac. Each table entry names the symbol and the text style or size and weight Ducko's view sets for it. After changing the table, run `swift .claude/skills/fidelity-pass/scripts/symbols.swift src/hero/view/symbols.ts`, then `pnpm format`. The export follows the captures only when this Mac runs the macOS release `capture.json` records, which the generated file's header names. Rerun it once a recapture and this Mac are on the same new release, and leave `symbols.ts` as it is while they differ. AppKit draws some glyphs itself, such as a menu's indicator. Render candidates for one with `swift .claude/skills/fidelity-pass/scripts/symbols.swift --png <work>/candidates <symbol> <point-size> <weight>`, enter the closest in the table, and bring what still differs to Step 6.
+Beyond these edits, a listed state can show that Ducko changed how something works rather than how it looks, such as an edit moving into its message's bubble. Matching it takes a behavior port in the hero's state and behavior modules (`types.ts`, `engine.ts`, `client.ts`, `scheduler.ts` and the like), their tests, and the architecture notes in `CLAUDE.md`. Ask Tobias with `AskUserQuestion` before porting. Port it within the pass when he agrees, and bring the difference to Step 6 as an open deviation when he declines.
+
+The icons are SF Symbols exported from this Mac. Each table entry names the symbol and the text style or size and weight Ducko's view sets for it. After changing the table, run `swift .claude/skills/fidelity-pass/scripts/symbols.swift src/hero/view/symbols.ts`, then `pnpm format`. The export follows the captures only when this Mac runs the macOS release `capture.json` records. The generated file's header names the release the export ran on. Rerun it once a recapture and this Mac are on the same new release. While they differ, leave `symbols.ts` as it is unless the table changed: then run the export and keep it only when no unchanged entry's path changed in the diff. Otherwise discard the export, revert the table change, and bring the missing icon to Step 6 as an open deviation. AppKit draws some glyphs itself, such as a menu's indicator. Render candidates for one with `swift .claude/skills/fidelity-pass/scripts/symbols.swift --png <work>/candidates <symbol> <point-size> <weight>`, enter the closest in the table, and bring what still differs to Step 6.
 
 Measure rather than eyeball. The PNGs carry the capture display's color profile, so convert the captures to sRGB once per import:
 

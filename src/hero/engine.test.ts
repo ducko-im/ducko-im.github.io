@@ -78,7 +78,8 @@ describe('send', () => {
     const { engine, last } = setup();
     engine.send('lena', "I'll bring cake");
     engine.startEdit(last('lena').id);
-    engine.send('lena', "I'll bring pizza");
+    engine.setEditText("I'll bring pizza");
+    engine.saveEdit();
     vi.runAllTimers();
     expect(last('lena').body).toBe("Pizza?! You're the best 🙌");
   });
@@ -140,7 +141,8 @@ describe('send', () => {
     engine.send('lena', '/me waves');
     expect(last('lena')).toMatchObject({ body: '/me waves', action: true });
     engine.startEdit('lena-1375');
-    engine.send('lena', '/me nods');
+    engine.setEditText('/me nods');
+    engine.saveEdit();
     expect(state().conversations.lena.messages.find((m) => m.id === 'lena-1375')).toMatchObject({ body: '/me nods', action: true, edited: true });
   });
 
@@ -286,7 +288,7 @@ describe('closeTab', () => {
     engine.startEdit('lena-1375');
     engine.closeTab('marco');
     expect(state().activeConversationId).toBe('lena');
-    expect(state().conversations.lena.composer).toEqual({ draft: 'See you there!', editingMessageId: 'lena-1375' });
+    expect(state().conversations.lena.edit).toEqual({ messageId: 'lena-1375', text: 'See you there!' });
   });
 
   it('shows the empty state after the last tab and ignores sends', () => {
@@ -368,26 +370,76 @@ describe('offline', () => {
 });
 
 describe('edit', () => {
-  it('replaces the body and schedules nothing', () => {
+  it('replaces the body, closes the edit and schedules nothing', () => {
     const { engine, state, last } = setup();
     engine.startEdit('lena-1375');
-    engine.send('lena', 'See you at six!');
+    engine.setEditText('See you at six! ');
+    engine.saveEdit();
     expect(last('lena')).toMatchObject({ id: 'lena-1375', body: 'See you at six!', edited: true });
     expect(state().conversations.lena.messages).toHaveLength(4);
-    expect(state().conversations.lena.composer).toEqual({ draft: '', editingMessageId: null });
+    expect(state().conversations.lena.edit).toBeNull();
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('leaves the draft alone, and sends it as a new message while the edit stays open', () => {
+    const { engine, state, last } = setup();
+    engine.setDraft('On my way');
+    engine.startEdit('lena-1375');
+    expect(state().conversations.lena.draft).toBe('On my way');
+    engine.send('lena', 'On my way');
+    expect(last('lena')).toMatchObject({ direction: 'out', body: 'On my way', edited: false });
+    expect(state().conversations.lena.edit).toEqual({ messageId: 'lena-1375', text: 'See you there!' });
+  });
+
+  it('closes an unchanged edit without marking the message edited, and saves no blank text', () => {
+    const { engine, state, last } = setup();
+    engine.startEdit('lena-1375');
+    engine.setEditText('  ');
+    engine.saveEdit();
+    expect(state().conversations.lena.edit).toEqual({ messageId: 'lena-1375', text: '  ' });
+    engine.setEditText('See you there! ');
+    engine.saveEdit();
+    expect(state().conversations.lena.edit).toBeNull();
+    expect(last('lena')).toMatchObject({ body: 'See you there!', edited: false });
+  });
+
+  it('opens only the visitor’s own messages, one at a time', () => {
+    const { engine, state } = setup();
+    engine.startEdit('lena-1372');
+    expect(state().conversations.lena.edit).toBeNull();
+    engine.startEdit('lena-1375');
+    engine.setEditText('changed');
+    engine.startEdit('lena-1375');
+    expect(state().conversations.lena.edit).toEqual({ messageId: 'lena-1375', text: 'See you there!' });
+  });
+
+  it('edits the newest message from an empty composer only when it is the visitor’s own and none is open', () => {
+    const { engine, state, last } = setup();
+    engine.setDraft('x');
+    expect(engine.editLastMessage()).toBe(false);
+    engine.setDraft('');
+    expect(engine.editLastMessage()).toBe(true);
+    expect(state().conversations.lena.edit?.messageId).toBe(last('lena').id);
+    engine.setEditText('changed');
+    expect(engine.editLastMessage()).toBe(false);
+    expect(state().conversations.lena.edit?.text).toBe('changed');
+    engine.cancelEdit();
+    engine.receive('lena', { sender: 'lena', body: 'hi' });
+    expect(engine.editLastMessage()).toBe(false);
   });
 
   it('keeps an edit to its own conversation across tab switches', () => {
     const { engine, state, last } = setup();
     engine.startEdit('lena-1375');
     engine.activateTab('marco');
-    expect(state().conversations.marco.composer).toEqual({ draft: '', editingMessageId: null });
+    expect(state().conversations.marco.edit).toBeNull();
+    engine.setEditText('changed');
+    expect(state().conversations.lena.edit?.text).toBe('See you there!');
     engine.send('marco', 'yo');
     expect(last('marco')).toMatchObject({ direction: 'out', body: 'yo', edited: false });
     expect(last('lena')).toMatchObject({ body: 'See you there!', edited: false });
     engine.activateTab('lena');
-    expect(state().conversations.lena.composer).toEqual({ draft: 'See you there!', editingMessageId: 'lena-1375' });
+    expect(state().conversations.lena.edit).toEqual({ messageId: 'lena-1375', text: 'See you there!' });
   });
 
   it('keeps a draft across tab switches', () => {
@@ -395,23 +447,24 @@ describe('edit', () => {
     engine.setDraft('hel');
     engine.activateTab('marco');
     engine.activateTab('lena');
-    expect(state().conversations.lena.composer.draft).toBe('hel');
+    expect(state().conversations.lena.draft).toBe('hel');
   });
 
   it('lets a pending reply arrive after cancelling an edit', () => {
     const { engine, last } = setup();
     engine.send('lena', 'hi');
     engine.startEdit(last('lena').id);
-    engine.cancelEdit('lena');
+    engine.cancelEdit();
     vi.runAllTimers();
     expect(last('lena').direction).toBe('in');
   });
 
   it('resets the composer of a closed conversation', () => {
     const { engine, state } = setup();
+    engine.setDraft('hel');
     engine.startEdit('lena-1375');
     engine.closeTab('lena');
-    expect(state().conversations.lena.composer).toEqual({ draft: '', editingMessageId: null });
+    expect(state().conversations.lena).toMatchObject({ draft: '', edit: null });
   });
 });
 

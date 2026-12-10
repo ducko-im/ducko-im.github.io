@@ -61,7 +61,7 @@ function layout(element: HTMLElement, rect: { left: number; top: number; width: 
 
 function type(input: HTMLTextAreaElement, text: string) {
   input.value = text;
-  input.dispatchEvent(new Event('input'));
+  input.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
 function click(target: HTMLElement, init: MouseEventInit = {}) {
@@ -565,15 +565,80 @@ describe('the composer', () => {
     expect($('[data-windows]').dataset.front).toBe('chat');
     expect(document.activeElement).not.toBe(input);
   });
+});
 
-  it('cancels an edit on Escape', () => {
-    const { $, input } = mount({ reducedMotion: true });
+describe('editing a message', () => {
+  const editor = () => document.querySelector<HTMLTextAreaElement>('[data-edit-input]');
+
+  function startEdit($: ReturnType<typeof mount>['$']) {
     $('[data-own-bubble]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
-    $('[data-action="start-edit"]').click();
-    expect($('[data-edit-bar]').hidden).toBe(false);
-    press(input, 'Escape');
-    expect($('[data-edit-bar]').hidden).toBe(true);
-    expect(input.value).toBe('');
+    click($('[data-action="start-edit"]'));
+  }
+
+  it('opens the bubble’s editor with the caret at the end and leaves the draft in the composer', () => {
+    const { $, input } = mount({ reducedMotion: true, finePointer: true });
+    type(input, 'On my way');
+    startEdit($);
+    expect(document.activeElement).toBe(editor());
+    expect(editor()!.selectionStart).toBe(editor()!.value.length);
+    expect(input.value).toBe('On my way');
+  });
+
+  it('saves on Return and gives the composer the keyboard back', () => {
+    const { $, input } = mount({ reducedMotion: true, finePointer: true });
+    const ownId = $('[data-own-bubble]').dataset.id!;
+    startEdit($);
+    type(editor()!, 'See you at six!');
+    press(editor()!, 'Enter');
+    expect(editor()).toBeNull();
+    expect($(`[data-bubble][data-id="${ownId}"]`).textContent).toBe('See you at six!');
+    expect(document.activeElement).toBe(input);
+  });
+
+  it('cancels on Escape and with ✕, keeping the message as it was', () => {
+    const { $, input } = mount({ reducedMotion: true, finePointer: true });
+    const ownId = $('[data-own-bubble]').dataset.id!;
+    const body = $(`[data-bubble][data-id="${ownId}"]`).textContent;
+    startEdit($);
+    type(editor()!, 'changed');
+    press(editor()!, 'Escape');
+    expect(editor()).toBeNull();
+    expect(document.activeElement).toBe(input);
+    startEdit($);
+    click($('[data-action="cancel-edit"]'));
+    expect(editor()).toBeNull();
+    expect($(`[data-bubble][data-id="${ownId}"]`).textContent).toBe(body);
+  });
+
+  it('opens the newest own message on ↑ in an empty composer', () => {
+    const { input } = mount({ reducedMotion: true, finePointer: true });
+    type(input, 'hi');
+    press(input, 'Enter');
+    press(input, 'ArrowUp');
+    expect(editor()!.value).toBe('hi');
+    expect(document.activeElement).toBe(editor());
+  });
+
+  it('leaves the transcript where it is while the edit is opened, typed in and closed', () => {
+    const { $ } = mount({ reducedMotion: true });
+    const timeline = $('[data-region="timeline"]');
+    timeline.scrollTop = -50;
+    startEdit($);
+    type(editor()!, 'See you at six!');
+    click($('[data-action="save-edit"]'));
+    expect(timeline.scrollTop).toBe(-50);
+  });
+
+  it('still shows the newest message of a tab switched to or from one with an open edit', () => {
+    const { $ } = mount({ reducedMotion: true });
+    const timeline = $('[data-region="timeline"]');
+    startEdit($);
+    timeline.scrollTop = -50;
+    click($('[data-action="activate-tab"][data-id="marco"]'));
+    expect(timeline.scrollTop).toBe(0);
+    timeline.scrollTop = -50;
+    click($('[data-action="activate-tab"][data-id="lena"]'));
+    expect(timeline.scrollTop).toBe(0);
   });
 });
 

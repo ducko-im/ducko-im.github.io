@@ -2,7 +2,7 @@ import { initialState } from './data';
 import { createEngine } from './engine';
 import { createIntro, introState } from './intro';
 import { morph } from './morph';
-import { type BubblePoint, placeContextMenu, pointInBubble } from './placement';
+import { type BubblePoint, layerScale, placeContextMenu, pointInBubble } from './placement';
 import { createAmbient } from './scheduler';
 import { createStore } from './store';
 import { TAB_BAR_INSET } from './tabs';
@@ -11,7 +11,7 @@ import type { HeroState, HeroWindow } from './types';
 import { renderChatHeader, renderContextMenu, renderTabs, renderTimeline } from './view/chat';
 import { renderTitlebar } from './view/chrome';
 import { contactsWindowHeight, renderContactsList, renderStatusHeader, renderStatusMenu } from './view/contacts';
-import { composerView, totalUnread } from './view/shared';
+import { activeConversation, composerView, totalUnread } from './view/shared';
 import { tw } from './view/tw';
 
 const REGIONS: [name: string, render: (state: HeroState) => string][] = [
@@ -27,6 +27,8 @@ const REGIONS: [name: string, render: (state: HeroState) => string][] = [
 ];
 
 const LONG_PRESS_MS = 500;
+
+const EDITOR = '[data-edit-input]';
 
 /** AppKit's `animationResizeTime`: 0.2 s per 150 pt, the duration Ducko gives the Contacts window's resize and the rows sliding with it. */
 function resizeTime(delta: number): number {
@@ -66,8 +68,6 @@ export function startHero(hero: HTMLElement) {
   const chatSlot = $('[data-slot="chat"]');
   const input = $<HTMLTextAreaElement>('[data-composer-input]');
   const sendButton = $<HTMLButtonElement>('[data-action="send"]');
-  const editBar = $('[data-edit-bar]');
-  const editPreview = $('[data-edit-preview]');
   const conversationView = $('[data-view="conversation"]');
   const emptyView = $('[data-view="empty"]');
   const regions = new Map(REGIONS.map(([name]) => [name, $(`[data-region="${name}"]`)]));
@@ -83,6 +83,8 @@ export function startHero(hero: HTMLElement) {
   // Whether the last click landed in a window, so the windows have the keyboard rather than the rest of the page.
   let windowsHaveKeyboard = false;
   let menuPoint: BubblePoint | undefined;
+  // The chat window's text field that last had the keyboard: the input, or an edited bubble's editor.
+  let chatField: HTMLTextAreaElement = input;
 
   function animate(element: Element | null, className: string) {
     if (!element || reducedMotion.matches) return;
@@ -98,13 +100,11 @@ export function startHero(hero: HTMLElement) {
   }
 
   function syncComposer(state: HeroState) {
-    const { draft, editing, canSend } = composerView(state);
+    const { draft, canSend } = composerView(state);
     if (input.value !== draft) {
       input.value = draft;
       autosize();
     }
-    editBar.hidden = !editing;
-    editPreview.textContent = editing?.body ?? '';
     sendButton.disabled = !canSend;
   }
 
@@ -193,6 +193,29 @@ export function startHero(hero: HTMLElement) {
 
   const placeMenu = () => placeContextMenu(regions.get('context-menu')!, menuPoint);
 
+  const editOf = (state: HeroState) => activeConversation(state)?.edit ?? null;
+
+  /** Scrolls the transcript just enough to show `element`, leaving the page where it is. */
+  function revealInTimeline(element: HTMLElement) {
+    const view = timeline.getBoundingClientRect();
+    const rect = element.getBoundingClientRect();
+    const scale = layerScale(timeline, view);
+    if (rect.bottom > view.bottom) timeline.scrollTop += (rect.bottom - view.bottom) / scale;
+    else if (rect.top < view.top) timeline.scrollTop += (rect.top - view.top) / scale;
+  }
+
+  /**
+   * Gives a just-opened edit's editor the keyboard with the cursor at the end, and brings its bubble into view. The
+   * store repaints synchronously, so the editor is in place once the engine call that opened it returns.
+   */
+  function focusEditor() {
+    const editor = timeline.querySelector<HTMLTextAreaElement>(EDITOR);
+    if (!editor) return;
+    editor.focus({ preventScroll: true });
+    editor.setSelectionRange(editor.value.length, editor.value.length);
+    revealInTimeline(editor);
+  }
+
   function paint(state: HeroState, previous: HeroState | null) {
     const slides = previous ? measureSlides(state, previous) : [];
     for (const [name, render] of REGIONS) {
@@ -203,8 +226,10 @@ export function startHero(hero: HTMLElement) {
       if (name === 'timeline') {
         // Patched in place, so a text selection in a message that stays the same survives the repaint. The patch resets
         // each bubble's classes, so the pressed bubble is marked again. Only new content brings the newest message back
-        // into view, so a change of key window leaves the transcript where the visitor scrolled it.
-        if (morph(region, html, 'data-message-id')) region.scrollTop = 0;
+        // into view, so a change of key window, or opening, typing in or closing an edit, leaves the transcript where it is.
+        const changed = morph(region, html, 'data-message-id');
+        const editChanged = previous?.activeConversationId === state.activeConversationId && editOf(previous) !== editOf(state);
+        if (changed && !editChanged) region.scrollTop = 0;
         markSelectable();
       } else {
         replaceKeepingFocus(region, html);
@@ -218,7 +243,8 @@ export function startHero(hero: HTMLElement) {
     deck.dataset.front = state.frontWindow;
     chatSlot.hidden = !state.chatWindowOpen;
     // The key window has the keyboard.
-    if (state.frontWindow !== 'chat') input.blur();
+    const focused = document.activeElement;
+    if (state.frontWindow !== 'chat' && focused instanceof HTMLElement && chatSlot.contains(focused)) focused.blur();
     syncComposer(state);
     if (previous && state.splash !== previous.splash) splash();
     if (!state.hint) hintBubble?.remove();
@@ -228,6 +254,7 @@ export function startHero(hero: HTMLElement) {
     if (previous && unread > totalUnread(previous)) animate(dockIcon, 'dock-bounce');
     ambient.setPaused('offline', state.ownPresence === 'offline');
     ambient.setPaused('draft', composerView(state).canSend);
+    ambient.setPaused('edit', editOf(state) !== null);
   }
 
   /** Not with a touch screen, where focus would raise the on-screen keyboard. */
@@ -235,20 +262,25 @@ export function startHero(hero: HTMLElement) {
     if (finePointer.matches) input.focus({ preventScroll: true });
   }
 
-  function focusComposerIfKey() {
+  /**
+   * As macOS restores a window's first responder, the key chat window's text field that last had the keyboard takes it
+   * back: an edited bubble's editor, else the input. Not with a touch screen.
+   */
+  function restoreChatField() {
     const { chatWindowOpen, frontWindow, activeConversationId } = store.getState();
-    if (chatWindowOpen && frontWindow === 'chat' && activeConversationId !== null) focusComposer();
+    if (!chatWindowOpen || frontWindow !== 'chat' || activeConversationId === null || !finePointer.matches) return;
+    (chatField.isConnected ? chatField : input).focus({ preventScroll: true });
   }
 
   /** The caret waits in the key chat window's input, unless something else already has focus. */
   function focusComposerOnFirstView() {
-    if (document.activeElement === document.body) focusComposerIfKey();
+    if (document.activeElement === document.body) restoreChatField();
   }
 
   // Measured before the click repaints anything: a repaint can detach the anchor, which then has no slot or position.
   function placeHint(anchor: HTMLElement, slot: HTMLElement): HintPlacement {
     const slotRect = slot.getBoundingClientRect();
-    const scale = slotRect.width / slot.offsetWidth;
+    const scale = layerScale(slot, slotRect);
     const anchorRect = anchor.getBoundingClientRect();
     return {
       slot,
@@ -273,6 +305,21 @@ export function startHero(hero: HTMLElement) {
   function send() {
     const id = store.getState().activeConversationId;
     if (id !== null) engine.send(id, input.value);
+  }
+
+  /** As in Ducko, closing an edit by saving or cancelling it gives the composer the keyboard back. */
+  function editClosed() {
+    chatField = input;
+    focusComposer();
+  }
+
+  function saveEdit() {
+    if (engine.saveEdit()) editClosed();
+  }
+
+  function cancelEdit() {
+    engine.cancelEdit();
+    editClosed();
   }
 
   function openChat(id: string) {
@@ -305,11 +352,12 @@ export function startHero(hero: HTMLElement) {
       case 'close-chat-window':
         return engine.closeChatWindow();
       case 'start-edit':
-        engine.startEdit(id);
-        return input.focus();
+        if (engine.startEdit(id)) focusEditor();
+        return;
       case 'cancel-edit':
-        if (state.activeConversationId) engine.cancelEdit(state.activeConversationId);
-        return input.focus();
+        return cancelEdit();
+      case 'save-edit':
+        return saveEdit();
       case 'send':
         send();
         return input.focus();
@@ -327,7 +375,7 @@ export function startHero(hero: HTMLElement) {
     heroClick = event;
     const slot = (event.target as HTMLElement).closest<HTMLElement>('[data-slot]');
     // As macOS restores a window's first responder, a click that makes the chat window key, from Contacts or from the
-    // rest of the page, puts the caret back in its input. It doesn't when the click lands in the transcript, a selection
+    // rest of the page, gives the keyboard back to its text field. It doesn't when the click lands in the transcript, a selection
     // waits there or the keyboard pressed a control (a click of detail 0). Read before this click hands out the keyboard.
     const restoresCaret =
       slot === chatSlot &&
@@ -350,7 +398,7 @@ export function startHero(hero: HTMLElement) {
     if (!target?.closest('[role="menu"]') && action !== 'status-menu' && action !== 'overflow-menu') engine.closeMenus();
     if (hint) showHint(hint);
     else if (target) handleAction(target, event);
-    if (restoresCaret) focusComposerIfKey();
+    if (restoresCaret) restoreChatField();
   });
 
   // Compared by event rather than by target: by the time the click bubbles here, a repaint may have detached its target.
@@ -383,11 +431,19 @@ export function startHero(hero: HTMLElement) {
     if (hasTranscriptSelection()) event.preventDefault();
   });
 
-  // Ducko's buttons and window chrome don't take the keyboard, so a press in the chat window outside its input and
-  // transcript leaves the caret, and a transcript selection, where they were.
+  // Ducko's buttons and window chrome don't take the keyboard, so a press in the chat window outside its text fields and
+  // message text leaves the caret and a transcript selection where they were. An edited bubble's buttons count as buttons.
   chatSlot.addEventListener('mousedown', (event) => {
-    const target = event.target as Node;
-    if (target !== input && !timeline.contains(target)) event.preventDefault();
+    const target = event.target as HTMLElement;
+    if (target !== input && (!timeline.contains(target) || target.closest('button'))) event.preventDefault();
+  });
+
+  // A text field taking the keyboard makes the chat window key and skips the intro.
+  chatSlot.addEventListener('focusin', (event) => {
+    if (!(event.target instanceof HTMLTextAreaElement)) return;
+    chatField = event.target;
+    intro?.skip();
+    engine.setFrontWindow('chat');
   });
 
   let longPress: ReturnType<typeof setTimeout> | undefined;
@@ -412,16 +468,42 @@ export function startHero(hero: HTMLElement) {
     autosize();
   });
 
-  input.addEventListener('keydown', (event) => {
-    if (event.key !== 'Enter' || event.isComposing) return;
-    if (event.shiftKey) return;
+  /** Return submits, Option-Return types a line break and Shift-Return keeps the textarea's own, as in Ducko's composer. */
+  function handleReturn(field: HTMLTextAreaElement, event: KeyboardEvent, submit: () => void) {
+    if (event.key !== 'Enter' || event.isComposing || event.shiftKey) return;
     event.preventDefault();
     if (event.altKey) {
-      input.setRangeText('\n', input.selectionStart, input.selectionEnd, 'end');
-      input.dispatchEvent(new Event('input'));
+      field.setRangeText('\n', field.selectionStart, field.selectionEnd, 'end');
+      field.dispatchEvent(new Event('input', { bubbles: true }));
     } else {
-      send();
+      submit();
     }
+  }
+
+  input.addEventListener('keydown', (event) => {
+    // As in Ducko, ↑ in an empty composer edits the newest message when it is the visitor's own.
+    if (event.key === 'ArrowUp' && !event.shiftKey && !event.altKey && !event.metaKey && !event.ctrlKey && engine.editLastMessage()) {
+      event.preventDefault();
+      return focusEditor();
+    }
+    handleReturn(input, event, send);
+  });
+
+  const editorOf = (event: Event) => (event.target instanceof HTMLTextAreaElement && event.target.matches(EDITOR) ? event.target : null);
+
+  timeline.addEventListener('input', (event) => {
+    const editor = editorOf(event);
+    if (editor) engine.setEditText(editor.value);
+  });
+
+  timeline.addEventListener('keydown', (event) => {
+    const editor = editorOf(event);
+    if (!editor) return;
+    if (event.key === 'Escape' && !event.isComposing) {
+      event.preventDefault();
+      return cancelEdit();
+    }
+    handleReturn(editor, event, saveEdit);
   });
 
   // As in Ducko's table, the arrow keys move the Contacts window's selection while it is key, and Return opens the
@@ -449,17 +531,9 @@ export function startHero(hero: HTMLElement) {
   });
 
   hero.addEventListener('keydown', (event) => {
-    if (event.key !== 'Escape') return;
-    const state = store.getState();
-    engine.closeMenus();
-    const id = state.activeConversationId;
-    if (id && state.conversations[id].composer.editingMessageId) engine.cancelEdit(id);
+    if (event.key === 'Escape') engine.closeMenus();
   });
 
-  input.addEventListener('focus', () => {
-    intro?.skip();
-    engine.setFrontWindow('chat');
-  });
   ambient.setPaused('hidden', document.hidden);
   document.addEventListener('visibilitychange', () => ambient.setPaused('hidden', document.hidden));
   new IntersectionObserver(([entry]) => {
@@ -472,8 +546,7 @@ export function startHero(hero: HTMLElement) {
     intro?.start();
   }).observe(deck);
 
-  // The edit bar, a multi-line draft or a narrower window resizes the timeline; keep its newest message in view and the
-  // context menu on its bubble.
+  // A multi-line draft or a narrower window resizes the timeline; keep its newest message in view and the context menu on its bubble.
   new ResizeObserver(() => {
     timeline.scrollTop = 0;
     placeMenu();

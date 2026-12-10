@@ -23,6 +23,9 @@ import {
 } from './shared';
 import { tw } from './tw';
 
+/** The placeholder of the composer and of an edited bubble's editor, which hugs it while empty. */
+const PLACEHOLDER = 'Message';
+
 const toolButton = tw`grid place-items-center text-label`;
 const composerButton = tw`relative -top-px grid h-[18px] place-items-center text-label`;
 const secondaryToolButton = tw`grid place-items-center text-secondary-label`;
@@ -151,6 +154,26 @@ function renderBubble(state: HeroState, conversation: Conversation, row: Timelin
   </div>`;
 }
 
+/**
+ * Ducko's `MessageEditBubble`. Its outline is Ducko's accent, which is the outgoing bubble's blue. An invisible copy of
+ * the text, or of the placeholder while there is none, sizes the editor as the sent bubble would be, and the textarea
+ * fills it. The textarea's trailing padding is 1 px short of the copy's, leaving room for the caret after the last
+ * character, as Ducko's trailing inset does.
+ */
+function renderEditBubble(text: string): string {
+  const field = tw`col-start-1 row-start-1 py-2 pl-3 leading-4 break-words whitespace-pre-wrap`;
+  return `<div class="${tw`flex min-w-0 flex-col items-end gap-1`}">
+    <div class="${tw`grid max-w-full min-w-0 rounded-xl bg-window-background inset-ring-2 inset-ring-bubble-out`}">
+      <span aria-hidden="true" class="${field} ${tw`invisible max-h-[calc(10lh+1rem)] overflow-hidden pr-3`}">${escapeHtml(text || PLACEHOLDER)}\u200b</span>
+      <textarea rows="1" aria-label="Edit message" placeholder="${PLACEHOLDER}" class="${field} ${tw`h-full w-0 min-w-full resize-none [scrollbar-width:none] overflow-y-auto bg-transparent pr-[11px] text-field-text caret-insertion-point outline-none placeholder:text-tertiary-label`}" data-edit-input>${escapeHtml(text)}</textarea>
+    </div>
+    <div class="${tw`flex items-center gap-1.5`}">
+      <button type="button" data-action="cancel-edit" aria-label="Cancel Edit" class="${tw`grid place-items-center text-secondary-label`}">${icon('xmarkCircleFillEdit')}</button>
+      <button type="button" data-action="save-edit" aria-label="Save Edit" class="${tw`grid place-items-center text-bubble-out disabled:opacity-50`}" ${text.trim() === '' ? 'disabled' : ''}>${icon('checkmarkCircleFillEdit')}</button>
+    </div>
+  </div>`;
+}
+
 function renderSenderAvatar(state: HeroState, conversation: Conversation, row: TimelineRow): string {
   if (!row.isLastInGroup) return `<span class="${tw`size-8 shrink-0`}"></span>`;
   if (conversation.kind === 'chat') {
@@ -163,13 +186,16 @@ function renderSenderAvatar(state: HeroState, conversation: Conversation, row: T
 
 function renderRow(state: HeroState, conversation: Conversation, row: TimelineRow): string {
   const outgoing = row.message.direction === 'out';
+  const { edit } = conversation;
+  const isEditing = edit?.messageId === row.message.id;
   const spacer = `<span class="${tw`min-w-[60px] flex-1`}"></span>`;
   const day = row.startsDay
     ? `<div class="${tw`pt-2 pb-[9px] text-center text-mac-caption text-secondary-label`}">${formatDay(row.message.time, state.format)}</div>`
     : '';
-  const content = renderBubble(state, conversation, row);
+  const content = isEditing ? renderEditBubble(edit.text) : renderBubble(state, conversation, row);
   const inner = outgoing ? spacer + content : renderSenderAvatar(state, conversation, row) + content + spacer;
-  return `${day}<div data-message-id="${row.message.id}" class="${tw`group/row flex items-end gap-2 px-4`} ${row.isFirstInGroup ? tw`pt-2` : tw`pt-0.5`}">${inner}</div>`;
+  const dimmed = edit && !isEditing ? tw`opacity-45` : '';
+  return `${day}<div data-message-id="${row.message.id}" class="${tw`group/row flex items-end gap-2 px-4`} ${row.isFirstInGroup ? tw`pt-2` : tw`pt-0.5`} ${dimmed}">${inner}</div>`;
 }
 
 export function renderTimeline(state: HeroState): string {
@@ -182,20 +208,11 @@ export function renderTimeline(state: HeroState): string {
 }
 
 export function renderComposer(state: HeroState): string {
-  const { draft, editing, canSend } = composerView(state);
-  return `<div data-edit-bar class="${tw`flex items-center gap-2 bg-edit-bar px-3 pt-1.5 pb-[7px]`}" ${editing ? '' : 'hidden'}>
-    ${icon('pencilEdit', tw`relative top-px text-secondary-label`)}
-    <span class="${tw`flex min-w-0 flex-col gap-0.5`}">
-      <span class="${tw`text-mac-caption font-semibold tracking-[-0.1px]`}">Editing message</span>
-      <span data-edit-preview class="${tw`truncate text-mac-caption text-secondary-label`}">${escapeHtml(editing?.body ?? '')}</span>
-    </span>
-    <span class="${tw`flex-1`}"></span>
-    <button type="button" data-action="cancel-edit" aria-label="Cancel editing" class="${tw`text-secondary-label`}">${icon('xmarkCircleFill')}</button>
-  </div>
-  <div class="${tw`flex items-end gap-2 py-[13px] pr-[12.5px] pl-3`}">
+  const { draft, canSend } = composerView(state);
+  return `<div class="${tw`flex items-end gap-2 py-[13px] pr-[12.5px] pl-3`}">
     ${hintButton('paperclip', 'Attach file', icon('paperclip'), composerButton)}
     <label for="hero-message" class="${tw`sr-only`}">Message</label>
-    <textarea id="hero-message" data-composer-input rows="1" placeholder="Message" class="${tw`relative top-0.5 max-h-[5lh] min-h-[1lh] flex-1 resize-none [scrollbar-width:none] overflow-y-auto bg-transparent leading-[18px] outline-none placeholder:text-secondary-label`}">${escapeHtml(draft)}</textarea>
+    <textarea id="hero-message" data-composer-input rows="1" placeholder="${PLACEHOLDER}" class="${tw`relative top-0.5 max-h-[5lh] min-h-[1lh] flex-1 resize-none [scrollbar-width:none] overflow-y-auto bg-transparent leading-[18px] text-field-text caret-insertion-point outline-none placeholder:text-tertiary-label`}">${escapeHtml(draft)}</textarea>
     <button type="button" data-action="send" aria-label="Send" class="${composerButton} ${tw`disabled:opacity-50`}" ${canSend ? '' : 'disabled'}>${icon('arrowUpCircleFill')}</button>
   </div>`;
 }

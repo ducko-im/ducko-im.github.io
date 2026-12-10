@@ -1,5 +1,5 @@
 import { isAction, parseOutgoing } from './commands';
-import { EMPTY_COMPOSER, newMessageId } from './data';
+import { EMPTY_INPUT, newMessageId } from './data';
 import { type Offer, type Situation, createReplyBook } from './replies';
 import type { Store } from './store';
 import type { Timers } from './timers';
@@ -219,6 +219,25 @@ export function createEngine(store: Store<HeroState>, timers: Timers, { random =
     }
   }
 
+  /** The active conversation, whose composer and edit the visitor works in. */
+  function activeConversation(): Conversation | undefined {
+    const { activeConversationId, conversations } = getState();
+    return activeConversationId === null ? undefined : conversations[activeConversationId];
+  }
+
+  /** Opens one of the visitor's own messages for editing in its bubble, in place of any open edit. Returns whether it did. */
+  function startEdit(messageId: string): boolean {
+    const conversation = activeConversation();
+    const message = conversation?.messages.find((m) => m.id === messageId);
+    if (!conversation || message?.direction !== 'out') return false;
+    update((s) => ({ ...patchConversation(s, conversation.id, (c) => ({ ...c, edit: { messageId, text: message.body } })), contextMenu: null }));
+    return true;
+  }
+
+  function closeEdit(conversationId: string) {
+    update((s) => patchConversation(s, conversationId, (c) => ({ ...c, edit: null })));
+  }
+
   return {
     state: getState,
     receive,
@@ -280,7 +299,7 @@ export function createEngine(store: Store<HeroState>, timers: Timers, { random =
       abortConversation(id);
       const remaining = openTabs.filter((tab) => tab !== id);
       update((s) => {
-        const next = patchConversation({ ...s, openTabs: remaining }, id, (c) => ({ ...c, composer: EMPTY_COMPOSER, pendingReply: null }));
+        const next = patchConversation({ ...s, openTabs: remaining }, id, (c) => ({ ...c, ...EMPTY_INPUT, pendingReply: null }));
         return activeConversationId === id ? activate(next, remaining[index] ?? remaining[index - 1] ?? null) : next;
       });
     },
@@ -294,24 +313,13 @@ export function createEngine(store: Store<HeroState>, timers: Timers, { random =
       const s = getState();
       if (text.trim() === '' || s.activeConversationId === null) return;
       const { kind, body, egg } = parseOutgoing(text);
-      const editingId = s.conversations[conversationId].composer.editingMessageId;
-      if (editingId) {
-        update((state) =>
-          patchConversation(state, conversationId, (c) => ({
-            ...c,
-            messages: c.messages.map((m) => (m.id === editingId ? { ...m, body, edited: true, action: kind === 'me' } : m)),
-            composer: EMPTY_COMPOSER,
-          })),
-        );
-        return;
-      }
       const message = newMessage('out', 'me', body, kind === 'me');
       const owesReply = !book.isSignedOff(conversationId);
       update((state) => ({
         ...patchConversation(state, conversationId, (c) => ({
           ...c,
           messages: [...c.messages, message],
-          composer: EMPTY_COMPOSER,
+          draft: '',
           pendingReply: owesReply ? { messageIds: [...(c.pendingReply?.messageIds ?? []), message.id], egg } : null,
         })),
         splash: egg ? state.splash + 1 : state.splash,
@@ -330,22 +338,55 @@ export function createEngine(store: Store<HeroState>, timers: Timers, { random =
     },
 
     setDraft(draft: string) {
-      update((s) =>
-        s.activeConversationId === null ? s : patchConversation(s, s.activeConversationId, (c) => ({ ...c, composer: { ...c.composer, draft } })),
-      );
+      update((s) => (s.activeConversationId === null ? s : patchConversation(s, s.activeConversationId, (c) => ({ ...c, draft }))));
     },
 
-    startEdit(messageId: string) {
-      update((s) => {
-        const id = s.activeConversationId;
-        const message = id === null ? undefined : s.conversations[id].messages.find((m) => m.id === messageId);
-        if (id === null || message?.direction !== 'out') return s;
-        return { ...patchConversation(s, id, (c) => ({ ...c, composer: { draft: message.body, editingMessageId: messageId } })), contextMenu: null };
-      });
+    startEdit,
+
+    /**
+     * As ↑ does in Ducko's empty composer: edits the newest message when it is the visitor's own and no edit is open.
+     * Returns whether it did.
+     */
+    editLastMessage(): boolean {
+      const conversation = activeConversation();
+      const last = conversation?.messages.at(-1);
+      if (!conversation || conversation.draft !== '' || conversation.edit !== null || !last) return false;
+      return startEdit(last.id);
     },
 
-    cancelEdit(conversationId: string) {
-      update((s) => patchConversation(s, conversationId, (c) => ({ ...c, composer: EMPTY_COMPOSER })));
+    setEditText(text: string) {
+      const conversation = activeConversation();
+      const edit = conversation?.edit;
+      if (!conversation || !edit) return;
+      update((s) => patchConversation(s, conversation.id, (c) => ({ ...c, edit: { ...edit, text } })));
+    },
+
+    /**
+     * Saves the open edit as its message's correction and closes it, returning whether it closed. Text unchanged from
+     * the message closes the edit without a correction. Blank text saves nothing and leaves the edit open.
+     */
+    saveEdit(): boolean {
+      const conversation = activeConversation();
+      const edit = conversation?.edit;
+      const text = edit?.text.trim() ?? '';
+      if (!conversation || !edit || text === '') return false;
+      const message = conversation.messages.find((m) => m.id === edit.messageId);
+      if (message?.body.trim() !== text) {
+        const { kind, body } = parseOutgoing(text);
+        update((s) =>
+          patchConversation(s, conversation.id, (c) => ({
+            ...c,
+            messages: c.messages.map((m) => (m.id === edit.messageId ? { ...m, body, edited: true, action: kind === 'me' } : m)),
+          })),
+        );
+      }
+      closeEdit(conversation.id);
+      return true;
+    },
+
+    cancelEdit() {
+      const conversation = activeConversation();
+      if (conversation?.edit) closeEdit(conversation.id);
     },
 
     openMenu(kind: 'status' | 'overflow') {

@@ -1,11 +1,12 @@
 import { TAB_BAR_INSET } from './tabs';
-import type { Avatar, Composer, Contact, Conversation, Group, HeroState, Message, Participant, Presence, Room } from './types';
+import type { Avatar, Contact, Conversation, Group, HeroState, Message, Participant, Presence, Room } from './types';
 
 export const ME = { name: 'Tobias', avatar: { emoji: '🦆', gradient: ['rgb(255 219 89)', 'rgb(255 184 51)'] } satisfies Avatar };
 
 export const DUCK_AVATAR: Avatar = ME.avatar;
 
-export const EMPTY_COMPOSER: Composer = { draft: '', editingMessageId: null };
+/** A conversation's composer and edit before the visitor types: no draft and no open edit. */
+export const EMPTY_INPUT: Pick<Conversation, 'draft' | 'edit'> = { draft: '', edit: null };
 
 export const WINDOW_SIZES = { contacts: { width: 200 }, chat: { width: 500, height: 450 } };
 
@@ -111,7 +112,7 @@ function seedMessages(id: ConversationId, now: number): Message[] {
 }
 
 function conversation(id: ConversationId, kind: Conversation['kind'], now: number, unread = 0): Conversation {
-  return { id, kind, messages: seedMessages(id, now), unread, typing: false, composer: { ...EMPTY_COMPOSER }, pendingReply: null };
+  return { id, kind, messages: seedMessages(id, now), unread, typing: false, ...EMPTY_INPUT, pendingReply: null };
 }
 
 export function initialState(now = Date.now(), format: HeroState['format'] = { locale: 'en-GB', timeZone: 'UTC' }): HeroState {
