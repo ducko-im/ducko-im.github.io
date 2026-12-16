@@ -47,6 +47,8 @@
   --color-bubble-in: var(--mac-bubble-in);
   --color-bubble-in-text: var(--mac-bubble-in-text);
   --color-bubble-out: var(--mac-bubble-out);
+  --color-bubble-in-secondary: var(--mac-bubble-in-secondary);
+  --color-bubble-out-secondary: var(--mac-bubble-out-secondary);
   --color-presence-available: var(--mac-green);
   --color-presence-away: var(--mac-yellow);
   --color-presence-dnd: var(--mac-red);
@@ -77,7 +79,10 @@
     /* Ducko's Palette.swift */
     --mac-bubble-in: #e5e5ea;
     --mac-bubble-in-text: #000000;
-    --mac-bubble-out: #5b9bd5;
+    --mac-bubble-out: #307abd;
+    /* bubbleSecondaryText: `.secondary` on the incoming bubble, which reads half black or half white there */
+    --mac-bubble-in-secondary: rgb(0 0 0 / 0.5);
+    --mac-bubble-out-secondary: rgb(255 255 255 / 0.85);
     --mac-separator: #e6e6e6;
 
     /* macOS system colors */
@@ -124,7 +129,8 @@
     @variant dark {
       --mac-bubble-in: #38383a;
       --mac-bubble-in-text: #ffffff;
-      --mac-bubble-out: #4a8bc2;
+      --mac-bubble-out: #3c7bb1;
+      --mac-bubble-in-secondary: rgb(255 255 255 / 0.5);
       --mac-separator: #393939;
 
       --mac-window: #232323;

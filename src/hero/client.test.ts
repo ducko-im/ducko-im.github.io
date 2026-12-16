@@ -591,14 +591,14 @@ describe('editing a message', () => {
     type(editor()!, 'See you at six!');
     press(editor()!, 'Enter');
     expect(editor()).toBeNull();
-    expect($(`[data-bubble][data-id="${ownId}"]`).textContent).toBe('See you at six!');
+    expect($(`[data-bubble][data-id="${ownId}"] [data-body]`).textContent).toBe('See you at six!');
     expect(document.activeElement).toBe(input);
   });
 
   it('cancels on Escape and with ✕, keeping the message as it was', () => {
     const { $, input } = mount({ reducedMotion: true, finePointer: true });
     const ownId = $('[data-own-bubble]').dataset.id!;
-    const body = $(`[data-bubble][data-id="${ownId}"]`).textContent;
+    const body = $(`[data-bubble][data-id="${ownId}"] [data-body]`).textContent;
     startEdit($);
     type(editor()!, 'changed');
     press(editor()!, 'Escape');
@@ -607,7 +607,7 @@ describe('editing a message', () => {
     startEdit($);
     click($('[data-action="cancel-edit"]'));
     expect(editor()).toBeNull();
-    expect($(`[data-bubble][data-id="${ownId}"]`).textContent).toBe(body);
+    expect($(`[data-bubble][data-id="${ownId}"] [data-body]`).textContent).toBe(body);
   });
 
   it('opens the newest own message on ↑ in an empty composer', () => {

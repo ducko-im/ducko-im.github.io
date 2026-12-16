@@ -37,13 +37,6 @@
       "description": "Marco's tab closes and the remaining tabs take its space"
     },
     {
-      "id": "motion-bubble-hover",
-      "from": "chat-bubble-hover",
-      "region": "chat",
-      "steps": [{ "wait": 0.5 }, { "unhover": true }, { "wait": 0.5 }, { "hover": "message:10DD83D1-413E-4917-8385-2EABF1A48EE5" }, { "wait": 0.5 }],
-      "description": "The grouped bubble's metadata fades out and back in"
-    },
-    {
       "id": "motion-window-activation",
       "from": "chat-key",
       "region": "windows",

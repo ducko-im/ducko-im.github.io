@@ -37,7 +37,7 @@ interface ContentState {
   typing?: string[];
   input?: string | null;
   editing?: string | null;
-  hover?: { statusPicker?: boolean; tab?: string; message?: string; trafficLights?: boolean } | null;
+  hover?: { statusPicker?: boolean; tab?: string; trafficLights?: boolean } | null;
   select?: { message: string; range: [number, number] } | null;
   menu?: 'status' | { message: string } | null;
 }
@@ -189,7 +189,6 @@ export function stateFor(id: string, content: Content, chatWidth: number): HeroS
   let forcedHover: HeroState['forcedHover'] = null;
   if (hover?.statusPicker) forcedHover = { kind: 'status', id: 'own' };
   else if (hover?.tab) forcedHover = { kind: 'tab', id: peer(hover.tab).id };
-  else if (hover?.message) forcedHover = { kind: 'bubble', id: activeMessage(hover.message).id };
   else if (hover?.trafficLights) forcedHover = { kind: 'lights', id: manifestState.window };
   const forcedSelection = select ? { messageId: activeMessage(select.message).id, start: select.range[0], end: select.range[1] } : null;
 

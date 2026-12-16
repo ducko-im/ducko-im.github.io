@@ -14,9 +14,13 @@ const DOT_CLASSES: Record<Presence, string> = {
 
 const EMOJI = /\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier}|\u200D\p{Extended_Pictographic})*/gu;
 
-/** Escapes `text` and enlarges its emoji: AppKit draws Apple Color Emoji about 1.28 times as large as the browser does at the same font size. */
+/**
+ * Escapes `text` and enlarges its emoji: AppKit draws Apple Color Emoji about 1.28 times as large as the browser does at
+ * the same font size. It also draws it 1 pt further right, with an advance 1.7 pt shorter. Tracking shortens the
+ * advance, since a negative margin would make the browser wrap an emoji that exactly fills the rest of its line.
+ */
 export function messageText(text: string): string {
-  return escapeHtml(text).replace(EMOJI, (emoji) => `<span class="${tw`relative top-px text-[1.28em] leading-0`}">${emoji}</span>`);
+  return escapeHtml(text).replace(EMOJI, (emoji) => `<span class="${tw`relative top-px left-px text-[1.28em] leading-0 tracking-[-1.7px]`}">${emoji}</span>`);
 }
 
 export function presenceDot(presence: Presence): string {

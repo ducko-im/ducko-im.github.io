@@ -24,7 +24,7 @@ done
 
 A pair prints its count of differing pixels, "size differs", or "not an image" for a file that exists on one side only. Read the diff PNG of each pair with a nonzero count.
 
-List the states whose pair reports "size differs" or "not an image", or whose diff shows more than text anti-aliasing and the "(edited …)" label. Tuning starts at the listed states. Sign-off still covers every state.
+List the states whose pair reports "size differs" or "not an image", or whose diff shows more than text anti-aliasing. Tuning starts at the listed states. Sign-off still covers every state.
 
 Also `diff` the old and new `capture.json` and `content.json`. They show a changed macOS or Ducko build, changed window sizes and changed content.
 
@@ -85,12 +85,13 @@ python3 .claude/skills/fidelity-pass/scripts/measure.py <work> <id> <appearance>
 
 Read the `zoom` image for shapes and glyphs, and `boxes`, `scan` and `color` for positions, sizes and colors. Keep these in mind while tuning:
 
-- Browsers snap text and SVGs to whole CSS pixels, so a 0.5 pt nudge lands 0 or 1 pt away. Leave residuals of 0.5 pt.
+- Browsers snap text and SVGs to whole CSS pixels, so a 0.5 pt nudge lands 0 or 1 pt away. Leave those residuals of 0.5 pt.
+- A box laid out at a half-point position can also land half a point off in the screenshot. To correct a half-point offset, first read where the layout puts the element with `agent-browser eval`: its `getBoundingClientRect()` minus that of `[data-pair=<appearance>] [data-web]`, the region `shoot.sh` captures. When that position already matches the capture, the offset is rasterization, so leave it. Otherwise fix the layout.
 - Fractional border widths don't draw as written: borders of 1.25, 1.5 and 1.75 px all measured like 1 px in the 2x screenshots. For a stroke weight in between, draw the stroke as an inset ring (`inset-ring-[1.5px]`), which is a box-shadow and draws at its written width.
 - Sample system colors from the captures. macOS changes them between releases.
 - After changing the height of anything above the Contacts list (the title bar and divider in `chrome.ts`, which the chat window shares, or the status header), a group header or a row, update the matching height constant at the top of `src/hero/view/contacts.ts`, or the live window clips or scrolls its list. A changed row height fails `pnpm test` until the row height in the `contactsWindowHeight` test matches again. A changed title bar height also moves the status menu's `top` offset in `renderStatusMenu`.
 - Judge a menu's fill only where it lies over its window. Past the window edge, the captured glass shows the capture VM's wallpaper.
-- The captures open a menu that appears at the pointer, such as the message context menu, at a fixed position, here the bubble's center. Keep that position the lab's default only, and let the live hero follow the visitor's pointer as the app does, so matching a capture never changes how the live hero responds.
+- The captures open a menu that appears at the pointer, such as the message context menu, at a fixed position, here the center of the bubble's text. Keep that position the lab's default only, and let the live hero follow the visitor's pointer as the app does, so matching a capture never changes how the live hero responds.
 - Bring anything the web cannot reproduce, such as glass or vibrancy, to Step 6 as an open deviation instead of tuning it further.
 
 After each region, screenshot the `/lab/` overview in Chromium and read it, along with the affected states in overlay. The overview is many screens tall: take it with `agent-browser screenshot --full` at a wide viewport and split the image into screen-sized parts to read it. Keep `pnpm test` green.
@@ -106,7 +107,7 @@ done > <work>/counts-<before|after>.txt
 
 Read the zoom of every state whose count rose, and tune it unless what moved is a residual this step accepts.
 
-The edits also change the live hero. Before sign-off, check the live page `/` in light and dark: no scrolling at 1440×900, 1280×720, 1024×768 and 1024×700; scaled and not scrolling at 1280×600; the 820×1180 layout; the 390×844 phone deck. At every width, the Contacts window fits its expanded groups and shows the whole roster, Rooms included, without scrolling its list.
+The edits also change the live hero. Before sign-off, check the live page `/` in light and dark: no scrolling at 1440×900, 1280×720, 1024×768 and 1024×700; scaled and not scrolling at 1280×600; the 820×1180 layout; the 390×844 phone deck. At every width, the Contacts window fits its expanded groups and shows the whole roster, Rooms included, without scrolling its list. Then, at 1440×900, send a message long enough to wrap and one ending in an emoji in the live hero. No bubble's text may run under or into its time, "Edited" label or checks, and no emoji may wrap onto a line of its own. The live hero formats times in the visitor's locale, so they can run longer than the lab's 24-hour times.
 
 ## Step 6: Sign Off
 

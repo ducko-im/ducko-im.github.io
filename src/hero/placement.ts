@@ -20,7 +20,7 @@ export function pointInBubble(layer: HTMLElement, bubble: HTMLElement, clientX: 
 
 /**
  * Places the open context menu in its layer at `point` in its bubble, where the pointer opened it, as Ducko's opens at
- * the pointer. Without a point it sits at the bubble's center, where the captures click.
+ * the pointer. Without a point it sits at the center of the bubble's text, where the captures click.
  *
  * The bubble moves with the timeline, so call this again after every paint, scroll and resize of the timeline. `layer`
  * and the chat window must share a parent. Measurements are divided by the layer's scale, so a scaled hero places
@@ -33,9 +33,20 @@ export function placeContextMenu(layer: HTMLElement, point?: BubblePoint) {
   const layerRect = layer.getBoundingClientRect();
   const scale = layerScale(layer, layerRect);
   const bubbleRect = bubble.getBoundingClientRect();
-  const { x, y } = point ?? { x: bubbleRect.width / 2 / scale, y: bubbleRect.height / 2 / scale };
+  const { x, y } = point ?? textCenter(layer, bubble);
   menu.style.left = `${(bubbleRect.left - layerRect.left) / scale + x}px`;
   menu.style.top = `${(bubbleRect.top - layerRect.top) / scale + y - CONTEXT_MENU_LIFT}px`;
+}
+
+/**
+ * The center of the bubble's text, not of its box: the box stretches to the probe, which the reserve can make wider or
+ * taller than the text. Every bubble renders a `[data-body]`.
+ */
+function textCenter(layer: HTMLElement, bubble: HTMLElement): BubblePoint {
+  const range = document.createRange();
+  range.selectNodeContents(bubble.querySelector('[data-body]')!);
+  const text = range.getBoundingClientRect();
+  return pointInBubble(layer, bubble, text.left + text.width / 2, text.top + text.height / 2);
 }
 
 /** Settles statically rendered chat windows the way the live hero does after a paint: newest message in view, context menu placed. */

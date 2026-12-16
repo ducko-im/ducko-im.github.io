@@ -82,23 +82,49 @@ function senderName(state: HeroState, conversation: Conversation, message: Messa
   return conversation.kind === 'room' ? message.sender : state.contacts[message.sender].name;
 }
 
-function deliveryMark(message: Message): string {
-  if (message.direction !== 'out' || message.status === 'sent') return '';
-  const read = message.status === 'read';
-  const label = read ? 'Read' : 'Delivered';
-  return `<span class="${tw`relative top-px mr-[0.5px] flex`}" aria-label="${label}" title="${label}" data-delivery="${message.status}">${icon('checkmarkDelivery')}${read ? icon('checkmarkDelivery', tw`-ml-1`) : ''}</span>`;
+const DELIVERY_LABELS = { delivered: 'Delivered', read: 'Read' } as const;
+
+/** The pieces of Ducko's `MessageMetadataView`, shared by the metadata and its reserve. */
+interface MetadataPieces {
+  edited: boolean;
+  time: string;
+  /** One check once the message reached the contact, two once they read it, none while it is only sent. */
+  delivery: keyof typeof DELIVERY_LABELS | null;
 }
 
-function editedLabel(state: HeroState, message: Message): string {
-  return message.editedSecondsAgo === undefined ? '(edited)' : `(edited ${formatMinutesAgo(message.editedSecondsAgo, state.format)})`;
+function metadataPieces(state: HeroState, message: Message): MetadataPieces {
+  const delivery = message.direction === 'out' && message.status !== 'sent' ? message.status : null;
+  return { edited: message.edited, time: formatTime(message.time, state.format), delivery };
 }
 
-function renderMetadata(state: HeroState, row: TimelineRow, forced: boolean): string {
-  const { message } = row;
-  const visibility = row.isLastInGroup || forced ? tw`opacity-100` : tw`opacity-0 group-hover/row:opacity-100`;
-  return `<span class="${tw`flex items-center gap-1 pb-px text-mac-caption text-secondary-label transition-opacity duration-150 ease-[ease-in-out] motion-reduce:transition-none`} ${visibility}">
-    <span>${formatTime(message.time, state.format)}</span>${deliveryMark(message)}${message.edited ? `<span>${editedLabel(state, message)}</span>` : ''}
-  </span>`;
+const metadataText = tw`text-mac-caption leading-[13px] font-semibold tabular-nums`;
+
+/**
+ * The metadata, in the bubble's bottom trailing corner. Whether that corner is beside the last line or below it is the
+ * probe's decision. Only the text is selectable, as in Ducko.
+ */
+function renderMetadata(state: HeroState, message: Message, { edited, time, delivery }: MetadataPieces): string {
+  // Ducko reads "Edited" out with how long ago the edit happened, which only the lab's fixtures know.
+  const editedName =
+    message.editedSecondsAgo === undefined ? '' : `<span class="${tw`sr-only`}">Edited ${formatMinutesAgo(message.editedSecondsAgo, state.format)}</span>`;
+  const editedLabel = edited ? `<em${editedName ? ' aria-hidden="true"' : ''}>Edited</em>${editedName}` : '';
+  // The two checks overlap, as Ducko's stack with a spacing of -4 draws them.
+  const mark = delivery
+    ? `<span class="${tw`ml-px flex`}" aria-label="${DELIVERY_LABELS[delivery]}" title="${DELIVERY_LABELS[delivery]}" data-delivery="${delivery}">${icon('checkmarkDelivery')}${delivery === 'read' ? icon('checkmarkDelivery', tw`-ml-1`) : ''}</span>`
+    : '';
+  const color = message.direction === 'out' ? tw`text-bubble-out-secondary` : tw`text-bubble-in-secondary`;
+  return `<span data-metadata class="${tw`col-start-1 row-start-1 flex items-center gap-1 self-end justify-self-end select-none`} ${metadataText} ${color}">${editedLabel}<span>${time}</span>${mark}</span>`;
+}
+
+/**
+ * Ducko's reserve: the metadata as one run, with the checks side by side instead of overlapping. An en space of the
+ * body's font comes before it (6.5 px), and one of the caption's font (5 px) between its pieces. Appended to the
+ * probe's text, it decides whether the metadata fits beside the last line. Alone on a line it is 15 px tall: Ducko's
+ * 2 pt line spacing and the metadata's 13 pt.
+ */
+function renderReserve({ edited, time, delivery }: MetadataPieces): string {
+  const checks = delivery ? `<span class="${delivery === 'read' ? tw`w-[22px]` : tw`w-[11px]`}"></span>` : '';
+  return `<span class="${tw`inline-flex h-[15px] items-end gap-[5px] pl-[6.5px] align-bottom`} ${metadataText}">${edited ? '<em>Edited</em>' : ''}<span>${time}</span>${checks}</span>`;
 }
 
 /** The open context menu, drawn in a layer over the chat window so it can reach past the window's edge, as Ducko's does. */
@@ -134,8 +160,7 @@ function bodyText(state: HeroState, message: Message): string {
   return `${before}<span class="${selectionColors(state).forced}">${selected}</span>${after}`;
 }
 
-function renderBubble(state: HeroState, conversation: Conversation, row: TimelineRow): string {
-  const { message } = row;
+function renderBubble(state: HeroState, conversation: Conversation, message: Message): string {
   const outgoing = message.direction === 'out';
   const body = message.action
     ? `<em>* ${escapeHtml(senderName(state, conversation, message))} ${messageText(message.body.slice(ACTION_PREFIX.length))}</em>`
@@ -145,18 +170,20 @@ function renderBubble(state: HeroState, conversation: Conversation, row: Timelin
   const nickname = participant
     ? `<span class="${tw`pl-1 text-mac-caption leading-[13px] font-semibold text-(--nick-light) dark:text-(--nick-dark)`}" style="${nicknameStyle(participant)}">${escapeHtml(participant.nickname)}</span>`
     : '';
-  const forced = state.forcedHover?.kind === 'bubble' && state.forcedHover.id === message.id;
   const bubbleColors = outgoing ? tw`bg-bubble-out text-white` : tw`bg-bubble-in text-bubble-in-text`;
+  const pieces = metadataPieces(state, message);
+  // The probe is the text followed by the reserve, and it never shows. It shares the grid cell with the text and the
+  // metadata, so the cell takes its size.
+  const probe = `<span aria-hidden="true" class="${tw`invisible col-start-1 row-start-1 leading-0 select-none`}"><span class="${tw`leading-4`}">${body}</span>${renderReserve(pieces)}</span>`;
   return `<div class="${tw`flex min-w-0 flex-col gap-1`} ${outgoing ? tw`items-end` : tw`items-start`}">
     ${nickname}
-    <div class="${tw`rounded-xl px-3 py-2 leading-4 break-words whitespace-pre-wrap`} ${bubbleColors}" data-bubble ${outgoing ? 'data-own-bubble' : ''} data-id="${message.id}"><span class="${tw`cursor-text`}">${body}</span></div>
-    ${renderMetadata(state, row, forced)}
+    <div class="${tw`grid rounded-xl px-3 py-2 leading-4 break-words whitespace-pre-wrap`} ${bubbleColors}" data-bubble ${outgoing ? 'data-own-bubble' : ''} data-id="${message.id}">${probe}<span data-body class="${tw`col-start-1 row-start-1 cursor-text`}">${body}</span>${renderMetadata(state, message, pieces)}</div>
   </div>`;
 }
 
 /**
  * Ducko's `MessageEditBubble`. Its outline is Ducko's accent, which is the outgoing bubble's blue. An invisible copy of
- * the text, or of the placeholder while there is none, sizes the editor as the sent bubble would be, and the textarea
+ * the text, or of the placeholder while there is none, sizes the editor as the sent bubble's text would be, and the textarea
  * fills it. The textarea's trailing padding is 1 px short of the copy's, leaving room for the caret after the last
  * character, as Ducko's trailing inset does.
  */
@@ -190,12 +217,13 @@ function renderRow(state: HeroState, conversation: Conversation, row: TimelineRo
   const isEditing = edit?.messageId === row.message.id;
   const spacer = `<span class="${tw`min-w-[60px] flex-1`}"></span>`;
   const day = row.startsDay
-    ? `<div class="${tw`pt-2 pb-[9px] text-center text-mac-caption text-secondary-label`}">${formatDay(row.message.time, state.format)}</div>`
+    ? `<div class="${tw`py-2 text-center text-mac-caption text-secondary-label`}">${formatDay(row.message.time, state.format)}</div>`
     : '';
-  const content = isEditing ? renderEditBubble(edit.text) : renderBubble(state, conversation, row);
+  const content = isEditing ? renderEditBubble(edit.text) : renderBubble(state, conversation, row.message);
   const inner = outgoing ? spacer + content : renderSenderAvatar(state, conversation, row) + content + spacer;
   const dimmed = edit && !isEditing ? tw`opacity-45` : '';
-  return `${day}<div data-message-id="${row.message.id}" class="${tw`group/row flex items-end gap-2 px-4`} ${row.isFirstInGroup ? tw`pt-2` : tw`pt-0.5`} ${dimmed}">${inner}</div>`;
+  // Ducko rounds a row's height up to a whole point and centers it, which puts half a point above and below a bubble.
+  return `${day}<div data-message-id="${row.message.id}" class="${tw`flex items-end gap-2 px-4 pb-[0.5px]`} ${row.isFirstInGroup ? tw`pt-[8.5px]` : tw`pt-[2.5px]`} ${dimmed}">${inner}</div>`;
 }
 
 export function renderTimeline(state: HeroState): string {
@@ -204,7 +232,7 @@ export function renderTimeline(state: HeroState): string {
   const rows = groupMessages(conversation.messages, state.format.timeZone)
     .map((row) => renderRow(state, conversation, row))
     .join('');
-  return `<div class="${tw`pb-[9px]`} ${selectionColors(state).live}">${rows}</div>`;
+  return `<div class="${tw`pb-2`} ${selectionColors(state).live}">${rows}</div>`;
 }
 
 export function renderComposer(state: HeroState): string {

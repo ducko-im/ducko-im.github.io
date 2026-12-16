@@ -115,15 +115,27 @@ describe('renderTimeline', () => {
     expect(row.querySelector('em')?.textContent).toBe('* Tobias waves');
   });
 
-  it('labels the day separator with a date and each message with a time', () => {
-    const doc = dom(renderTimeline(state()));
-    expect(doc.body.textContent).toContain('10 Oct 2026');
-    expect(doc.querySelector('[data-message-id="lena-1375"]')!.textContent).toContain('14:07');
+  it('labels the day separator with a date', () => {
+    expect(dom(renderTimeline(state())).body.textContent).toContain('10 Oct 2026');
   });
 
   it('renders two checks for read and one for delivered', () => {
     expect(lastMark('read')).toBe(2);
     expect(lastMark('delivered')).toBe(1);
+  });
+
+  it('draws every message’s time inside its bubble, within a group too, after an edited message’s label', () => {
+    const doc = dom(
+      renderTimeline(
+        state((s) => {
+          const last = s.conversations.lena.messages.at(-1)!;
+          s.conversations.lena.messages.push({ ...last, id: 'next', time: last.time + 30_000, edited: true });
+        }),
+      ),
+    );
+    const bubbles = [...doc.querySelectorAll('[data-bubble]')];
+    expect(bubbles.every((bubble) => /\d\d:\d\d$/.test(bubble.querySelector('[data-metadata]')!.textContent!))).toBe(true);
+    expect(doc.querySelector('[data-bubble][data-id="next"] [data-metadata]')!.textContent).toBe('Edited14:07');
   });
 });
 

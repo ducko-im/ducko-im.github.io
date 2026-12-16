@@ -140,10 +140,10 @@
       "description": "Pointer over the inactive chat window's traffic lights"
     },
     {
-      "id": "chat-bubble-hover",
+      "id": "chat-grouped",
       "window": "chat",
       "appearances": ["light", "dark"],
-      "description": "Pointer over a bubble that is not last in its group: metadata showing"
+      "description": "Two sent messages in one group, closer together, each with its time and marks in its bubble"
     },
     {
       "id": "chat-text-selected-key",
@@ -173,7 +173,7 @@
       "id": "chat-edited",
       "window": "chat",
       "appearances": ["light", "dark"],
-      "description": "Last outgoing message marked (edited)"
+      "description": "Last outgoing message marked Edited in its bubble"
     },
     {
       "id": "chat-room",
