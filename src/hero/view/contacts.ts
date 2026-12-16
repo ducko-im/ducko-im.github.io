@@ -3,7 +3,18 @@ import type { Contact, Conversation, Group, HeroState, Presence, Room } from '..
 import { divider, isKey, titlebar, windowClass } from './chrome';
 import { escapeHtml } from './escape';
 import { icon } from './icons';
-import { activityIndicator, avatar, displayedPresence, isInRooms, menuClass, menuItemClass, menuSeparator, participantCaption, presenceDot } from './shared';
+import {
+  activityIndicator,
+  avatar,
+  displayedPresence,
+  isInRooms,
+  menuClass,
+  menuItemClass,
+  menuSeparator,
+  emojiText,
+  participantCaption,
+  presenceDot,
+} from './shared';
 import { tw } from './tw';
 
 const SELECTABLE_PRESENCES: Presence[] = ['available', 'away', 'xa', 'dnd', 'offline'];
@@ -70,7 +81,7 @@ function rowClasses(state: HeroState, id: string): { row: string; secondary: str
 function contactCaption(state: HeroState, contact: Contact, classes: ReturnType<typeof rowClasses>): string {
   const presence = displayedPresence(state, contact.id);
   const status = presence === 'offline' ? null : (contact.status ?? PRESENCE_LABELS[presence]);
-  if (status) return `<span class="${tw`truncate text-mac-caption`} ${classes.secondary}">${escapeHtml(status)}</span>`;
+  if (status) return `<span class="${tw`truncate text-mac-caption`} ${classes.secondary}">${emojiText(status)}</span>`;
   if (contact.lastSeen) return `<span class="${tw`truncate text-mac-caption`} ${classes.tertiary}">Last seen ${escapeHtml(contact.lastSeen)}</span>`;
   return '';
 }
@@ -100,7 +111,7 @@ function renderRoomRow(state: HeroState, room: Room): string {
     ${activitySlot(state.conversations[room.id], presenceDot(isInRooms(state) ? 'available' : 'offline'))}
     <span class="${tw`flex min-w-0 flex-col gap-0.5`}">
       <span class="${tw`truncate font-medium`}">${escapeHtml(room.name)}</span>
-      ${caption ? `<span class="${tw`truncate text-mac-caption`} ${classes.secondary}">${escapeHtml(caption)}</span>` : ''}
+      ${caption ? `<span class="${tw`truncate text-mac-caption`} ${classes.secondary}">${emojiText(caption)}</span>` : ''}
     </span>
     <span class="${tw`flex-1`}"></span>
     <span class="${tw`grid size-8 shrink-0 place-items-center`} ${classes.secondary}">${icon('bubblesFillRoom')}</span>

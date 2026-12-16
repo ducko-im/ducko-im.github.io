@@ -16,7 +16,7 @@ import {
   conversationName,
   menuClass,
   menuItemClass,
-  messageText,
+  emojiText,
   nicknameStyle,
   participantAvatar,
   participantCaption,
@@ -57,13 +57,13 @@ export function renderChatHeader(state: HeroState): string {
     identity = `${avatar(contact.avatar, contact.name, 32, state.duckMode)}
       <span class="${tw`flex min-w-0 flex-col gap-0.5`}">
         <span class="${tw`truncate font-bold`}">${escapeHtml(contact.name)}</span>
-        <span class="${tw`flex items-center gap-1`}">${dot}<span class="${tw`truncate text-mac-caption text-secondary-label`}">${escapeHtml(status)}</span></span>
+        <span class="${tw`flex items-center gap-1`}">${dot}<span class="${tw`truncate text-mac-caption text-secondary-label`}">${emojiText(status)}</span></span>
       </span>`;
     tools = hintButton('info', 'Contact Info', icon('infoCircle')) + hintButton('history', 'History', icon('clock')) + lockMenu();
   }
   const subject = room?.subject
     ? `${divider}<div data-room-subject class="${tw`flex h-[23px] items-center gap-2 px-4 text-mac-callout`}">
-        <span class="${tw`min-w-0 flex-1 truncate`}">${escapeHtml(room.subject)}</span>${hintButton('subject', 'Change Subject', icon('pencilSubject'), secondaryToolButton)}
+        <span class="${tw`min-w-0 flex-1 truncate`}">${emojiText(room.subject)}</span>${hintButton('subject', 'Change Subject', icon('pencilSubject'), secondaryToolButton)}
       </div>`
     : '';
   const strip =
@@ -153,17 +153,17 @@ function selectionColors(state: HeroState): { live: string; forced: string } {
 /** The body, with the lab's forced selection wrapped in a highlighted span. */
 function bodyText(state: HeroState, message: Message): string {
   const selection = state.forcedSelection?.messageId === message.id ? state.forcedSelection : null;
-  if (!selection) return messageText(message.body);
-  const before = messageText(message.body.slice(0, selection.start));
-  const selected = messageText(message.body.slice(selection.start, selection.end));
-  const after = messageText(message.body.slice(selection.end));
+  if (!selection) return emojiText(message.body);
+  const before = emojiText(message.body.slice(0, selection.start));
+  const selected = emojiText(message.body.slice(selection.start, selection.end));
+  const after = emojiText(message.body.slice(selection.end));
   return `${before}<span class="${selectionColors(state).forced}">${selected}</span>${after}`;
 }
 
 function renderBubble(state: HeroState, conversation: Conversation, message: Message): string {
   const outgoing = message.direction === 'out';
   const body = message.action
-    ? `<em>* ${escapeHtml(senderName(state, conversation, message))} ${messageText(message.body.slice(ACTION_PREFIX.length))}</em>`
+    ? `<em>* ${escapeHtml(senderName(state, conversation, message))} ${emojiText(message.body.slice(ACTION_PREFIX.length))}</em>`
     : bodyText(state, message);
   const participant =
     conversation.kind === 'room' && !outgoing ? state.rooms[conversation.id].participants.find((p) => p.nickname === message.sender) : undefined;

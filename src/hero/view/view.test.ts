@@ -6,7 +6,7 @@ import { renderChatHeader, renderChatWindow, renderComposer, renderTabs, renderT
 import { contactsWindowHeight, renderContactsList, renderContactsWindow, rosterHeight } from './contacts';
 import { escapeHtml } from './escape';
 import { formatTime } from './format';
-import { messageText } from './shared';
+import { emojiText } from './shared';
 
 function state(edit: (state: HeroState) => void = () => {}): HeroState {
   const s = structuredClone(initialState(FIXTURE_NOW));
@@ -88,9 +88,9 @@ describe('rosterHeight', () => {
   });
 });
 
-describe('messageText', () => {
+describe('emojiText', () => {
   it('enlarges each emoji as one unit, skin tones and joined sequences included', () => {
-    const spans = [...dom(messageText('hi 👋🏽 from 👩‍💻 with ☕️')).querySelectorAll('span')];
+    const spans = [...dom(emojiText('hi 👋🏽 from 👩‍💻 with ☕️')).querySelectorAll('span')];
     expect(spans.map((span) => span.textContent)).toEqual(['👋🏽', '👩‍💻', '☕️']);
   });
 });
@@ -251,9 +251,11 @@ describe('renderChatHeader', () => {
     expect(dom(renderChatHeader(state())).querySelector('[data-presence="offline"]')).toBeNull();
   });
 
-  it('shows a room’s subject under its header', () => {
+  it('shows a room’s subject under its header, its emoji enlarged', () => {
     const room = state((s) => (s.activeConversationId = 'pond-club'));
-    expect(dom(renderChatHeader(room)).querySelector('[data-room-subject]')!.textContent).toContain(room.rooms['pond-club'].subject);
+    const subject = dom(renderChatHeader(room)).querySelector('[data-room-subject]')!;
+    expect(subject.textContent).toContain(room.rooms['pond-club'].subject);
+    expect(subject.innerHTML).toContain(emojiText(room.rooms['pond-club'].subject!));
   });
 
   it('adds the offline strip while offline', () => {
