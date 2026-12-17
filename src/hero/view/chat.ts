@@ -27,7 +27,7 @@ import { tw } from './tw';
 const PLACEHOLDER = 'Message';
 
 const toolButton = tw`grid place-items-center text-label`;
-const composerButton = tw`relative -top-px grid h-[18px] place-items-center text-label`;
+const composerButton = tw`relative -top-px grid h-[18px] place-items-center`;
 const secondaryToolButton = tw`grid place-items-center text-secondary-label`;
 
 function hintButton(anchor: string, label: string, content: string, classes = toolButton): string {
@@ -196,7 +196,7 @@ function renderEditBubble(text: string): string {
     </div>
     <div class="${tw`flex items-center gap-1.5`}">
       <button type="button" data-action="cancel-edit" aria-label="Cancel Edit" class="${tw`grid place-items-center text-secondary-label`}">${icon('xmarkCircleFillEdit')}</button>
-      <button type="button" data-action="save-edit" aria-label="Save Edit" class="${tw`grid place-items-center text-bubble-out disabled:opacity-50`}" ${text.trim() === '' ? 'disabled' : ''}>${icon('checkmarkCircleFillEdit')}</button>
+      <button type="button" data-action="save-edit" aria-label="Save Edit" class="${tw`grid place-items-center text-bubble-out disabled:text-tertiary-label disabled:opacity-50`}" ${text.trim() === '' ? 'disabled' : ''}>${icon('checkmarkCircleFillEdit')}</button>
     </div>
   </div>`;
 }
@@ -237,11 +237,11 @@ export function renderTimeline(state: HeroState): string {
 
 export function renderComposer(state: HeroState): string {
   const { draft, canSend } = composerView(state);
-  return `<div class="${tw`flex items-end gap-2 py-[13px] pr-[12.5px] pl-3`}">
-    ${hintButton('paperclip', 'Attach file', icon('paperclip'), composerButton)}
+  return `<div class="${tw`flex items-end gap-2 py-[9px] pr-[12.5px] pl-3`}">
+    ${hintButton('paperclip', 'Attach file', icon('paperclip'), `${composerButton} ${tw`text-label`}`)}
     <label for="hero-message" class="${tw`sr-only`}">Message</label>
-    <textarea id="hero-message" data-composer-input rows="1" placeholder="${PLACEHOLDER}" class="${tw`relative top-0.5 max-h-[5lh] min-h-[1lh] flex-1 resize-none [scrollbar-width:none] overflow-y-auto bg-transparent leading-[18px] text-field-text caret-insertion-point outline-none placeholder:text-tertiary-label`}">${escapeHtml(draft)}</textarea>
-    <button type="button" data-action="send" aria-label="Send" class="${composerButton} ${tw`disabled:opacity-50`}" ${canSend ? '' : 'disabled'}>${icon('arrowUpCircleFill')}</button>
+    <textarea id="hero-message" data-composer-input rows="1" placeholder="${PLACEHOLDER}" class="${tw`max-h-[5lh] min-h-[1lh] flex-1 resize-none [scrollbar-width:none] overflow-y-auto bg-transparent leading-[18px] text-field-text caret-insertion-point outline-none placeholder:text-tertiary-label`}">${escapeHtml(draft)}</textarea>
+    <button type="button" data-action="send" aria-label="Send" class="${composerButton} ${tw`text-bubble-out disabled:text-tertiary-label disabled:opacity-50`}" ${canSend ? '' : 'disabled'}>${icon('arrowUpCircleFill')}</button>
   </div>`;
 }
 
