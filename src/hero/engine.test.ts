@@ -250,7 +250,7 @@ describe('selectRow, openChat and activateTab', () => {
 
   it('closes the overflow menu when a tab is picked from it', () => {
     const { engine, state } = setup();
-    engine.openMenu('overflow');
+    engine.openOverflowMenu(['marco']);
     engine.activateTab('marco');
     expect(state()).toMatchObject({ openMenu: null, activeConversationId: 'marco', selectedRowId: 'lena' });
   });

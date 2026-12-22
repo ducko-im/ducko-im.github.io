@@ -30,6 +30,13 @@
       "description": "The tab bar's overflow menu opens and closes"
     },
     {
+      "id": "motion-tab-drag",
+      "from": "chat-tabs",
+      "region": "chat",
+      "steps": [{ "drag": "tab:marco", "to": "tab:lena" }, { "wait": 1 }],
+      "description": "Marco's tab is dragged before Lena's: her tab glides to its new place, then the released tab to its own"
+    },
+    {
       "id": "motion-tab-close",
       "from": "chat-tab-hover",
       "region": "chat",

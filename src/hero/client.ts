@@ -6,6 +6,7 @@ import { type BubblePoint, layerScale, placeContextMenu, pointInBubble } from '.
 import { createAmbient } from './scheduler';
 import { createStore } from './store';
 import { TAB_BAR_INSET } from './tabs';
+import { createTabStrip } from './tabStrip';
 import { createTimers } from './timers';
 import type { HeroState, HeroWindow } from './types';
 import { renderChatHeader, renderContextMenu, renderTabs, renderTimeline } from './view/chat';
@@ -72,6 +73,11 @@ export function startHero(hero: HTMLElement) {
   const emptyView = $('[data-view="empty"]');
   const regions = new Map(REGIONS.map(([name]) => [name, $(`[data-region="${name}"]`)]));
   const timeline = regions.get('timeline')!;
+  const tabStrip = createTabStrip(regions.get('tabs')!, {
+    reducedMotion: () => reducedMotion.matches,
+    moveTab: engine.moveTab,
+    onDragStart: takeKeyByDrag,
+  });
   const painted = new Map<string, string>();
   // Each group's latest slide, so a toggle that interrupts one continues from the height its rows reached.
   const sliding = new Map<string, { rows: HTMLElement; animation: Animation }>();
@@ -80,7 +86,7 @@ export function startHero(hero: HTMLElement) {
   let lastPointerType = '';
   let onScreen = false;
   let viewed = false;
-  // Whether the last click landed in a window, so the windows have the keyboard rather than the rest of the page.
+  // Whether the last click or tab drag was in a window, so the windows have the keyboard rather than the rest of the page.
   let windowsHaveKeyboard = false;
   let menuPoint: BubblePoint | undefined;
   // The chat window's text field that last had the keyboard: the input, or an edited bubble's editor.
@@ -231,6 +237,8 @@ export function startHero(hero: HTMLElement) {
         const editChanged = previous?.activeConversationId === state.activeConversationId && editOf(previous) !== editOf(state);
         if (changed && !editChanged) region.scrollTop = 0;
         markSelectable();
+      } else if (name === 'tabs') {
+        tabStrip.keepPlace(state.activeConversationId, () => replaceKeepingFocus(region, html));
       } else {
         replaceKeepingFocus(region, html);
       }
@@ -242,6 +250,7 @@ export function startHero(hero: HTMLElement) {
     emptyView.hidden = state.activeConversationId !== null;
     deck.dataset.front = state.frontWindow;
     chatSlot.hidden = !state.chatWindowOpen;
+    if (previous?.tabReveals !== state.tabReveals) tabStrip.reveal(state.activeConversationId);
     // The key window has the keyboard.
     const focused = document.activeElement;
     if (state.frontWindow !== 'chat' && focused instanceof HTMLElement && chatSlot.contains(focused)) focused.blur();
@@ -270,6 +279,18 @@ export function startHero(hero: HTMLElement) {
     const { chatWindowOpen, frontWindow, activeConversationId } = store.getState();
     if (!chatWindowOpen || frontWindow !== 'chat' || activeConversationId === null || !finePointer.matches) return;
     (chatField.isConnected ? chatField : input).focus({ preventScroll: true });
+  }
+
+  const chatIsKey = () => windowsHaveKeyboard && store.getState().frontWindow === 'chat';
+
+  /** The click that ends a tab's drag is ignored, so the drag itself does what a click in the chat window does. */
+  function takeKeyByDrag() {
+    const restoresCaret = !chatIsKey() && !hasTranscriptSelection();
+    windowsHaveKeyboard = true;
+    intro?.skip();
+    engine.setFrontWindow('chat');
+    engine.closeMenus();
+    if (restoresCaret) restoreChatField();
   }
 
   /** The caret waits in the key chat window's input, unless something else already has focus. */
@@ -339,9 +360,9 @@ export function startHero(hero: HTMLElement) {
       case 'toggle-group':
         return engine.toggleGroup(id);
       case 'status-menu':
-        return state.openMenu === 'status' ? engine.closeMenus() : engine.openMenu('status');
+        return state.openMenu === 'status' ? engine.closeMenus() : engine.openStatusMenu();
       case 'overflow-menu':
-        return state.openMenu === 'overflow' ? engine.closeMenus() : engine.openMenu('overflow');
+        return state.openMenu === 'overflow' ? engine.closeMenus() : engine.openOverflowMenu(tabStrip.tabsNotFullyInView());
       case 'set-presence':
         return engine.setPresence(target.dataset.presence as HeroState['ownPresence']);
       case 'activate-tab':
@@ -369,7 +390,7 @@ export function startHero(hero: HTMLElement) {
 
   let heroClick: Event | undefined;
 
-  // Front-window changes happen on click, not pointerdown: a repaint between the two would replace the pressed element
+  // A click changes the front window, not its pointerdown: a repaint between the two would replace the pressed element
   // and the click would never reach it.
   hero.addEventListener('click', (event) => {
     heroClick = event;
@@ -377,12 +398,7 @@ export function startHero(hero: HTMLElement) {
     // As macOS restores a window's first responder, a click that makes the chat window key, from Contacts or from the
     // rest of the page, gives the keyboard back to its text field. It doesn't when the click lands in the transcript, a selection
     // waits there or the keyboard pressed a control (a click of detail 0). Read before this click hands out the keyboard.
-    const restoresCaret =
-      slot === chatSlot &&
-      !(windowsHaveKeyboard && store.getState().frontWindow === 'chat') &&
-      event.detail > 0 &&
-      !timeline.contains(event.target as Node) &&
-      !hasTranscriptSelection();
+    const restoresCaret = slot === chatSlot && !chatIsKey() && event.detail > 0 && !timeline.contains(event.target as Node) && !hasTranscriptSelection();
     windowsHaveKeyboard = slot !== null;
     const target = (event.target as HTMLElement).closest<HTMLElement>('[data-action], [data-hero-icon]');
     const hint = slot && target?.dataset.action === 'hint' ? placeHint(target, slot) : null;
@@ -556,7 +572,9 @@ export function startHero(hero: HTMLElement) {
   const tabs = regions.get('tabs')!;
   // A closed chat window has no tab bar to measure.
   new ResizeObserver(() => {
-    if (tabs.clientWidth > 0) engine.setTabBarWidth(Math.round(tabs.clientWidth - 2 * TAB_BAR_INSET));
+    if (tabs.clientWidth === 0) return;
+    engine.setTabBarWidth(Math.round(tabs.clientWidth - 2 * TAB_BAR_INSET));
+    tabStrip.reveal(store.getState().activeConversationId);
   }).observe(tabs);
 
   // Side by side, the grid sets the frame's width and height, so both bound the scale. Stacked, the frame's height follows the windows, so only its width does.

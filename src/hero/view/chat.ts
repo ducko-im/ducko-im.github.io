@@ -1,7 +1,7 @@
 import { ACTION_PREFIX } from '../commands';
 import { ME } from '../data';
 import { groupMessages, type TimelineRow } from '../grouping';
-import { partitionTabs, visibleTabCount } from '../tabs';
+import { tabBarScrolls } from '../tabs';
 import type { Conversation, HeroState, Message, MessageStatus } from '../types';
 import { divider, isKey, titlebar, windowClass } from './chrome';
 import { escapeHtml } from './escape';
@@ -257,19 +257,20 @@ function tabLeadingSlot(state: HeroState, conversation: Conversation, forcedHove
   return `<span class="${tw`relative grid size-4 shrink-0 place-items-center`}">${close}<span class="${tw`grid place-items-center`} ${forcedHover ? tw`invisible` : tw`group-hover/tab:invisible`}">${indicator}</span></span>`;
 }
 
+// A lifted tab covers the others, so its tint is a gradient of a single color over the opaque window color.
 function renderTab(state: HeroState, id: string): string {
   const conversation = state.conversations[id];
   const selected = state.activeConversationId === id;
   const forcedHover = state.forcedHover?.kind === 'tab' && state.forcedHover.id === id;
   const name = escapeHtml(conversationName(state, id));
-  return `<div role="tab" aria-selected="${selected}" data-tab="${id}" class="${tw`group/tab relative flex max-w-80 min-w-[90px] shrink items-center gap-1 rounded-md py-[5px] pr-2 pl-1`} ${selected ? tw`bg-accent/15` : ''}" title="${name}">
+  return `<div role="tab" aria-selected="${selected}" data-tab="${id}" class="${tw`group/tab relative flex max-w-80 min-w-[90px] items-center gap-1 rounded-md py-[5px] pr-2 pl-1 data-lifted:bg-window data-lifted:bg-linear-to-r data-lifted:shadow-[0_1px_5px_rgb(0_0_0/0.3)]`} ${selected ? tw`bg-accent/15 data-lifted:from-accent/15 data-lifted:to-accent/15` : tw`data-lifted:from-label/6 data-lifted:to-label/6`}" title="${name}">
     ${tabLeadingSlot(state, conversation, forcedHover)}
     <button type="button" data-action="activate-tab" data-id="${id}" class="${tw`min-w-0 flex-1 truncate text-left after:absolute after:inset-0`}">${name}</button>
   </div>`;
 }
 
-function renderOverflowMenu(state: HeroState, overflow: string[]): string {
-  const items = overflow
+function renderOverflowMenu(state: HeroState): string {
+  const items = state.overflowTabs
     .map(
       (id) =>
         `<button type="button" role="menuitem" data-action="activate-tab" data-id="${id}" class="${menuItemClass}">${escapeHtml(conversationName(state, id))}</button>`,
@@ -278,16 +279,16 @@ function renderOverflowMenu(state: HeroState, overflow: string[]): string {
   return `<div role="menu" aria-label="More tabs" class="${menuClass} ${tw`right-0 bottom-full mb-1`}">${items}</div>`;
 }
 
+/** Rendered at the leading end, where a bar that scrolls fades out at its trailing edge. The client scrolls it and moves the fades. */
 export function renderTabs(state: HeroState): string {
-  const { visible, overflow } = partitionTabs(state.openTabs, visibleTabCount(state.tabBarWidth, state.openTabs.length), state.activeConversationId);
-  const overflowControl =
-    overflow.length > 0
-      ? `<span class="${tw`relative`}">
-          <button type="button" data-action="overflow-menu" aria-haspopup="menu" aria-expanded="${state.openMenu === 'overflow'}" aria-label="More tabs" class="${tw`grid size-[22px] place-items-center text-label`}">${icon('chevronDownOverflow')}</button>
-          ${state.openMenu === 'overflow' ? renderOverflowMenu(state, overflow) : ''}
-        </span>`
-      : '';
-  return `<div role="tablist" aria-label="Conversations" class="${tw`flex min-w-0 flex-1 items-center gap-1`}">${visible.map((id) => renderTab(state, id)).join('')}</div>${overflowControl}`;
+  const scrolls = tabBarScrolls(state.tabBarWidth, state.openTabs.length);
+  const scrolling = tw`[scrollbar-width:none] overflow-x-auto overscroll-x-contain [mask-image:linear-gradient(to_right,var(--fade-leading,#000),#000_22px,#000_calc(100%-22px),var(--fade-trailing,#000))] *:shrink-0`;
+  // With its padding, the overflow button takes the 30 px Ducko reserves for it.
+  const overflowControl = `<span class="${tw`relative pl-2`}">
+      <button type="button" data-action="overflow-menu" aria-haspopup="menu" aria-expanded="${state.openMenu === 'overflow'}" aria-label="More tabs" class="${tw`grid size-[22px] place-items-center text-label`}">${icon('chevronDownOverflow')}</button>
+      ${state.openMenu === 'overflow' ? renderOverflowMenu(state) : ''}
+    </span>`;
+  return `<div role="tablist" aria-label="Conversations" ${scrolls ? 'style="--fade-trailing: transparent"' : ''} class="${tw`relative flex h-full min-w-0 flex-1 items-center gap-1`} ${scrolls ? scrolling : ''}">${state.openTabs.map((id) => renderTab(state, id)).join('')}</div>${scrolls ? overflowControl : ''}`;
 }
 
 function renderEmptyState(): string {

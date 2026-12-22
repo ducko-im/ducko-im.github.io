@@ -169,14 +169,13 @@ describe('renderTabs', () => {
     expect(close.classList.contains('hidden')).toBe(false);
   });
 
-  it('keeps the active tab visible when the rest overflow', () => {
+  it('keeps every tab in its place when they do not fit, and lists the hidden ones in the overflow menu', () => {
     const tabs = ['lena', 'marco', 'pond-club', 'jonas', 'noah', 'priya'];
-    const doc = dom(renderTabs(state((s) => Object.assign(s, { openTabs: tabs, activeConversationId: 'priya', tabBarWidth: 300, openMenu: 'overflow' }))));
-    const visible = [...doc.querySelectorAll('[data-tab]')].map((tab) => tab.getAttribute('data-tab'));
-    const overflow = [...doc.querySelectorAll('[role="menu"] [data-action="activate-tab"]')].map((item) => item.getAttribute('data-id'));
-    expect(visible).toContain('priya');
-    expect([...visible, ...overflow].sort()).toEqual([...tabs].sort());
-    expect(overflow).not.toContain('priya');
+    const crowded = { openTabs: tabs, activeConversationId: 'priya', tabBarWidth: 300, openMenu: 'overflow' as const, overflowTabs: ['lena', 'noah'] };
+    const doc = dom(renderTabs(state((s) => Object.assign(s, crowded))));
+    expect([...doc.querySelectorAll('[data-tab]')].map((tab) => tab.getAttribute('data-tab'))).toEqual(tabs);
+    const listed = [...doc.querySelectorAll('[role="menu"] [data-action="activate-tab"]')].map((item) => item.getAttribute('data-id'));
+    expect(listed).toEqual(['lena', 'noah']);
   });
 });
 

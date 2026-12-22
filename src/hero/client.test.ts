@@ -201,13 +201,93 @@ describe('clicks', () => {
   });
 
   // Three 90 px tabs and their gaps need 278 px: a 290 px bar fits them only if its 24 px insets are ignored.
-  it('moves tabs that no longer fit into the overflow menu when the tab bar narrows', () => {
+  it('scrolls the tabs and shows the overflow menu once the tab bar is too narrow for them', () => {
     const { $, resize } = mount({ reducedMotion: true });
     const tabs = $('[data-region="tabs"]');
-    expect(tabs.querySelector('[data-action="overflow-menu"]')).toBeNull();
+    expect($('[data-action="overflow-menu"]')).toBeNull();
     Object.defineProperty(tabs, 'clientWidth', { value: 290 });
     resize(tabs);
-    expect(tabs.querySelector('[data-action="overflow-menu"]')).not.toBeNull();
+    expect($('[data-action="overflow-menu"]')).not.toBeNull();
+  });
+});
+
+describe('a tab bar that scrolls', () => {
+  /** Gives each tab 120 px and the strip a viewport of 236, so the three tabs end at 368 and the last offset is 132. */
+  function mountScrolling() {
+    vi.spyOn(HTMLElement.prototype, 'offsetLeft', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.dataset.tab ? [...this.parentElement!.children].indexOf(this) * 124 : 0;
+    });
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.dataset.tab ? 120 : 236;
+    });
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      return DOMRect.fromRect({ width: this.offsetWidth });
+    });
+    const hero = mount({ reducedMotion: true });
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.getAttribute('role') === 'tablist' ? 236 : 290;
+    });
+    hero.resize(hero.$('[data-region="tabs"]'));
+    const strip = () => hero.$('[aria-label="Conversations"]');
+    const fades = () => ['leading', 'trailing'].map((edge) => strip().style.getPropertyValue(`--fade-${edge}`) === 'transparent');
+    const scrollTo = (offset: number) => {
+      strip().scrollLeft = offset;
+      strip().dispatchEvent(new Event('scroll'));
+    };
+    return { ...hero, strip, fades, scrollTo };
+  }
+
+  it('fades out at the edges that hide tabs', () => {
+    const { fades, scrollTo } = mountScrolling();
+    expect(fades()).toEqual([false, true]);
+    scrollTo(60);
+    expect(fades()).toEqual([true, true]);
+    scrollTo(132);
+    expect(fades()).toEqual([true, false]);
+  });
+
+  it('lists the tabs out of view in the overflow menu and scrolls to the one picked', () => {
+    const { $, strip } = mountScrolling();
+    click($('[data-action="overflow-menu"]'));
+    const listed = [...$('[role="menu"]').querySelectorAll<HTMLElement>('[role="menuitem"]')];
+    expect(listed.map((item) => item.dataset.id)).toEqual(['marco', 'pond-club']);
+    click(listed[1]);
+    expect(strip().scrollLeft).toBe(132);
+    expect($('[data-tab="pond-club"]').getAttribute('aria-selected')).toBe('true');
+  });
+
+  /** Drags with the mouse from an element at 180, 56 px into Marco's tab, and clicks there as a browser does on release. */
+  function drag({ $, strip }: ReturnType<typeof mountScrolling>, selector: string, to: number) {
+    $('[data-region="tabs"]').setPointerCapture = () => {};
+    const pointer = (type: string, clientX: number) => new PointerEvent(type, { bubbles: true, pointerId: 1, pointerType: 'mouse', clientX });
+    $(selector).dispatchEvent(pointer('pointerdown', 180));
+    document.dispatchEvent(pointer('pointermove', to));
+    document.dispatchEvent(pointer('pointerup', to));
+    click($('[data-tab="marco"] [data-action="activate-tab"]'));
+    return [...strip().querySelectorAll<HTMLElement>('[data-tab]')].map((tab) => tab.dataset.tab);
+  }
+
+  it.each([
+    [184, ['lena', 'marco', 'pond-club']],
+    [116, ['marco', 'lena', 'pond-club']],
+  ])('moves a tab dragged to %i once it passes a neighbor, without selecting it', (to, order) => {
+    const hero = mountScrolling();
+    expect(drag(hero, '[data-tab="marco"] [data-action="activate-tab"]', to)).toEqual(order);
+    expect(hero.$('[data-tab="lena"]').getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('does not drag a tab by its close button', () => {
+    const hero = mountScrolling();
+    expect(drag(hero, '[data-tab="marco"] [data-action="close-tab"]', 30)).toEqual(['lena', 'marco', 'pond-club']);
+  });
+
+  it('stays where it was scrolled when a tab repaints, and shows the active tab again when it is picked', () => {
+    const { $, strip, scrollTo } = mountScrolling();
+    scrollTo(100);
+    click($('[data-action="overflow-menu"]'));
+    expect(strip().scrollLeft).toBe(100);
+    click($('[data-tab="lena"] [data-action="activate-tab"]'));
+    expect(strip().scrollLeft).toBe(0);
   });
 });
 

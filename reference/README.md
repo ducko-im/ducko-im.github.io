@@ -26,12 +26,13 @@ These are the accepted differences from the real app. Any other difference the l
 - **Menu checkmark.** NSMenu draws its own state mark. The status menu shows the closest SF Symbol from the table in `symbols.swift`, which has its shape but not its exact pixels.
 - **Edited bubble width.** The editor in an edited bubble can be up to 1 pt narrower than the capture's. AppKit rounds the text's width up before adding the padding, and the browser lays the text out at its own fractional width.
 - **Context menu position.** In the lab, the message context menu can sit up to 1 pt left of the capture's. The captures open it at the center of the message's text, whose width AppKit rounds up, and the browser keeps the text's width fractional.
+- **Tab places.** Ducko rounds each tab's width up to a whole point, and the browser keeps the name's fractional width. The difference adds up along the bar, to 2 pt at the fifth tab.
 - **No save error.** An edit in the hero can't fail, so it never shows the red one-line caption Ducko puts beside Cancel and Save when a correction fails.
 
 ## Not yet compared
 
 No motion is compared yet, because the ducko repo's reference mode can't record clips. `motion.json` lists the clips to record.
 
-The motion Ducko's source defines is ported as is: the Contacts window's resize with its row slide (AppKit's 0.2 s per 150 pt, ease-in-out) and the group chevron (0.2 s). The clips will check it.
+The motion Ducko's source defines is ported as is: the Contacts window's resize with its row slide (AppKit's 0.2 s per 150 pt, ease-in-out), the group chevron (0.2 s) and the tabs gliding to a new place (0.2 s, ease-in-out). When a tab closes, the others take its space at once. The clips will check it all.
 
-macOS draws the rest, and Ducko's source says nothing about it: menus opening and closing, the Dock bounce and badge, window activation, the chat window opening and closing, and tab close. The clips are what that motion will be tuned against.
+macOS draws the rest, and Ducko's source says nothing about it: menus opening and closing, the Dock bounce and badge, window activation, and the chat window opening and closing. The clips are what that motion will be tuned against.

@@ -80,10 +80,14 @@ export interface HeroState {
   openTabs: string[];
   activeConversationId: string | null;
   tabBarWidth: number;
+  /** Counts the times a chat was made the active one, which brings its tab into view, also when it already was. */
+  tabReveals: number;
   selectedRowId: string | null;
   chatWindowOpen: boolean;
   frontWindow: HeroWindow;
   openMenu: 'status' | 'overflow' | null;
+  /** What the overflow menu lists: the tabs that were not fully in view when it opened. */
+  overflowTabs: string[];
   contextMenu: { messageId: string } | null;
   hint: { anchorId: string } | null;
   duckMode: boolean;

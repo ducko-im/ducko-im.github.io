@@ -26,7 +26,13 @@ function markSeen(state: HeroState): HeroState {
 
 /** Switches the chat window's conversation and, unless `quietly`, brings the window forward. */
 function activate(state: HeroState, id: string | null, { quietly = false } = {}): HeroState {
-  return markSeen({ ...state, activeConversationId: id, contextMenu: null, frontWindow: quietly ? state.frontWindow : 'chat' });
+  return markSeen({
+    ...state,
+    activeConversationId: id,
+    tabReveals: state.tabReveals + 1,
+    contextMenu: null,
+    frontWindow: quietly ? state.frontWindow : 'chat',
+  });
 }
 
 function withChatTab(state: HeroState, id: string): HeroState {
@@ -390,8 +396,19 @@ export function createEngine(store: Store<HeroState>, timers: Timers, { random =
       if (conversation?.edit) closeEdit(conversation.id);
     },
 
-    openMenu(kind: 'status' | 'overflow') {
-      update((s) => ({ ...s, openMenu: kind, contextMenu: null }));
+    moveTab(id: string, index: number) {
+      update((s) => {
+        const others = s.openTabs.filter((tab) => tab !== id);
+        return { ...s, openTabs: [...others.slice(0, index), id, ...others.slice(index)] };
+      });
+    },
+
+    openStatusMenu() {
+      update((s) => ({ ...s, openMenu: 'status', contextMenu: null }));
+    },
+
+    openOverflowMenu(overflowTabs: string[]) {
+      update((s) => ({ ...s, openMenu: 'overflow', overflowTabs, contextMenu: null }));
     },
 
     closeMenus() {
