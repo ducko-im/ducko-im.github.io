@@ -25,7 +25,7 @@ const RENDERERS = { contacts: renderContactsWindow, chat: renderChatWindow };
     </p>
   ) : window === 'dock' ? (
     <div class="absolute" style={box(layout.icon)}>
-      <DockIcon size={layout.icon.width} unread={totalUnread(built.state)} />
+      <DockIcon size={layout.icon.width} presence={built.state.ownPresence} unread={totalUnread(built.state)} />
     </div>
   ) : (
     <div class="absolute" style={box(layout.window)}>

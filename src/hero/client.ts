@@ -1,3 +1,4 @@
+import { appIconSources } from '../lib/appIcon';
 import { initialState } from './data';
 import { createEngine } from './engine';
 import { createIntro, introState } from './intro';
@@ -11,7 +12,7 @@ import { createTimers } from './timers';
 import type { HeroState, HeroWindow } from './types';
 import { renderChatHeader, renderContextMenu, renderTabs, renderTimeline } from './view/chat';
 import { renderTitlebar } from './view/chrome';
-import { contactsWindowHeight, renderContactsList, renderStatusHeader, renderStatusMenu } from './view/contacts';
+import { SELECTABLE_PRESENCES, contactsWindowHeight, renderContactsList, renderStatusHeader, renderStatusMenu } from './view/contacts';
 import { activeConversation, composerView, totalUnread } from './view/shared';
 import { tw } from './view/tw';
 
@@ -63,6 +64,7 @@ export function startHero(hero: HTMLElement) {
   const $ = <T extends HTMLElement>(selector: string) => hero.querySelector<T>(selector)!;
   const frame = $('[data-windows-frame]');
   const dockIcon = $('[data-hero-icon]');
+  const dockFace = $<HTMLImageElement>('[data-hero-icon] img');
   const dockBadge = $('[data-dock-badge]');
   const deck = $('[data-windows]');
   const contactsSlot = $('[data-slot="contacts"]');
@@ -257,6 +259,7 @@ export function startHero(hero: HTMLElement) {
     syncComposer(state);
     if (previous && state.splash !== previous.splash) splash();
     if (!state.hint) hintBubble?.remove();
+    if (previous?.ownPresence !== state.ownPresence) Object.assign(dockFace, appIconSources(state.ownPresence));
     const unread = totalUnread(state);
     dockBadge.textContent = String(unread);
     dockBadge.hidden = unread === 0;
@@ -591,4 +594,11 @@ export function startHero(hero: HTMLElement) {
 
   store.subscribe(paint);
   paint(store.getState(), null);
+  // Loaded up front, so the Dock icon's face changes along with the status. With the icon's own `sizes`, the browser picks
+  // the files the icon will use.
+  for (const presence of SELECTABLE_PRESENCES) {
+    const face = new Image();
+    face.sizes = dockFace.sizes;
+    Object.assign(face, appIconSources(presence));
+  }
 }

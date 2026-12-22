@@ -1,20 +1,22 @@
 ---
+import type { Presence } from '../hero/types';
 import AppIcon from './AppIcon.astro';
 
-// The app icon as it sits in the Dock, with its unread badge. `--dock-icon` is the icon artwork's size, not the Dock
-// tile's: macOS draws the artwork at 824/1024 of the tile. The badge is sized from it, so it keeps the captured
-// proportions at every icon size.
+// The app icon as it sits in the Dock, with the face of the visitor's status and the unread badge. `--dock-icon` is the
+// icon artwork's size, not the Dock tile's: macOS draws the artwork at 824/1024 of the tile. The badge is sized from it,
+// so it keeps the captured proportions at every icon size.
 interface Props {
+  presence: Presence;
   unread: number;
   size?: number;
   sizes?: string;
 }
 
-const { unread, size, sizes } = Astro.props;
+const { presence, unread, size, sizes } = Astro.props;
 ---
 
 <span class="relative block size-(--dock-icon)" style={size ? `--dock-icon:${size}px` : undefined}>
-  <AppIcon size={size ?? 96} {sizes} class="size-full drop-shadow-[0_12px_24px_rgb(0_0_0/0.25)]" />
+  <AppIcon size={size ?? 96} {presence} {sizes} class="size-full drop-shadow-[0_12px_24px_rgb(0_0_0/0.25)]" />
   <span
     data-dock-badge
     aria-hidden="true"

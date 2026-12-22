@@ -22,7 +22,7 @@ const windowSizes = `--contacts-w:${contacts.width}px;--contacts-h:${rosterHeigh
   <div class="desk:px-8 desk:pt-12 desk:pb-6 px-5 pt-10 lg:grid lg:flex-1 lg:grid-cols-[minmax(300px,420px)_minmax(0,var(--hero-frame-w))] lg:items-center lg:justify-center lg:gap-x-10 xl:gap-x-16 xl:px-14">
     <section class="rise-in relative">
       <button type="button" data-hero-icon aria-label="Ducko" class="desk:[--dock-icon:96px] block rounded-[22%] [--dock-icon:64px]">
-        <DockIcon {unread} sizes="(width < 43.75rem) 64px, 96px" />
+        <DockIcon presence={state.ownPresence} {unread} sizes="(width < 43.75rem) 64px, 96px" />
       </button>
       <h1 class="wordmark-shadow desk:mt-5 desk:text-[92px] mt-3.5 font-display text-6xl leading-[0.9] font-black tracking-[-0.03em]">Ducko</h1>
       <p class="desk:mt-[18px] desk:text-[26px] mt-4 max-w-[18ch] font-display text-[22px] leading-tight font-bold tracking-[-0.01em] dark:text-amber-300">

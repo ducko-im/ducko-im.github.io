@@ -33,7 +33,7 @@ function mount({ reducedMotion = false, finePointer = false } = {}) {
   );
   const state = initialState();
   document.body.innerHTML = `<main data-hero>
-    <button type="button" data-hero-icon><span data-dock-badge></span></button>
+    <button type="button" data-hero-icon><img alt="" /><span data-dock-badge></span></button>
     <section data-windows-frame>
       <div data-windows data-front="${state.frontWindow}">
         <div class="hero-slot" data-slot="contacts">${renderContactsWindow(state)}</div>
@@ -145,6 +145,29 @@ describe('the intro', () => {
     vi.advanceTimersByTime(10_000);
     expect(messageCount()).toBe(4);
     expect($('[data-dock-badge]').textContent).toBe('3');
+  });
+});
+
+describe('the Dock icon', () => {
+  it('wakes the duck once the intro brings the visitor online', () => {
+    const { $ } = mount();
+    const face = $<HTMLImageElement>('[data-hero-icon] img');
+    expect(face.srcset).toContain('/app-icon-offline-256.png');
+    intersect(true);
+    vi.advanceTimersByTime(300);
+    expect(face.srcset).toContain('/app-icon-256.png');
+  });
+
+  it.each([
+    ['away', '/app-icon-away-256.png'],
+    ['xa', '/app-icon-away-256.png'],
+    ['dnd', '/app-icon-dnd-256.png'],
+    ['offline', '/app-icon-offline-256.png'],
+  ])('shows the face for the status %s', (presence, file) => {
+    const { $ } = mount({ reducedMotion: true });
+    $('[data-action="status-menu"]').click();
+    $(`[data-action="set-presence"][data-presence="${presence}"]`).click();
+    expect($<HTMLImageElement>('[data-hero-icon] img').srcset).toContain(file);
   });
 });
 

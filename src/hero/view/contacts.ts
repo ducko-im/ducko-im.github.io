@@ -17,7 +17,7 @@ import {
 } from './shared';
 import { tw } from './tw';
 
-const SELECTABLE_PRESENCES: Presence[] = ['available', 'away', 'xa', 'dnd', 'offline'];
+export const SELECTABLE_PRESENCES: Presence[] = ['available', 'away', 'xa', 'dnd', 'offline'];
 
 // The window's metrics in points, which the markup must match: everything above the list (the title bar and divider
 // from chrome.ts and the status header below), a group header and a row.
