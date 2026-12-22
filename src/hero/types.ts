@@ -36,7 +36,8 @@ export interface Room {
   participants: Participant[];
 }
 
-export type MessageStatus = 'sent' | 'delivered' | 'read';
+/** `sending` holds an outgoing message until the visitor is online. */
+export type MessageStatus = 'sending' | 'sent' | 'delivered' | 'read';
 
 export interface Message {
   id: string;

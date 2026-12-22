@@ -101,13 +101,13 @@
       "id": "chat-delivered",
       "window": "chat",
       "appearances": ["light", "dark"],
-      "description": "Last outgoing message delivered (one check)"
+      "description": "Last outgoing message delivered (circle with a check)"
     },
     {
       "id": "chat-read",
       "window": "chat",
       "appearances": ["light", "dark"],
-      "description": "Last outgoing message read (two checks)"
+      "description": "Last outgoing message read (filled circle with a check)"
     },
     {
       "id": "chat-input-filled",

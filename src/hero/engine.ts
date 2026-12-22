@@ -5,7 +5,7 @@ import type { Store } from './store';
 import type { Timers } from './timers';
 import type { Contact, Conversation, HeroState, HeroWindow, Message, MessageStatus, Presence } from './types';
 
-const STATUS_RANK: Record<MessageStatus, number> = { sent: 0, delivered: 1, read: 2 };
+const STATUS_RANK: Record<MessageStatus, number> = { sending: 0, sent: 1, delivered: 2, read: 3 };
 const SITUATIONS: Record<Exclude<Presence, 'offline'>, Situation> = { available: 'available', away: 'away', xa: 'away', dnd: 'dnd' };
 const POKES_FOR_DUCK_MODE = 7;
 
@@ -313,7 +313,7 @@ export function createEngine(store: Store<HeroState>, timers: Timers, { random =
       const s = getState();
       if (text.trim() === '' || s.activeConversationId === null) return;
       const { kind, body, egg } = parseOutgoing(text);
-      const message = newMessage('out', 'me', body, kind === 'me');
+      const message: Message = { ...newMessage('out', 'me', body, kind === 'me'), status: s.ownPresence === 'offline' ? 'sending' : 'sent' };
       const owesReply = !book.isSignedOff(conversationId);
       update((state) => ({
         ...patchConversation(state, conversationId, (c) => ({
@@ -333,6 +333,7 @@ export function createEngine(store: Store<HeroState>, timers: Timers, { random =
       if (presence === 'offline') {
         Object.keys(getState().conversations).forEach(abortConversation);
       } else if (previous === 'offline') {
+        Object.keys(getState().conversations).forEach((id) => advanceOutgoing(id, 'sent'));
         resumePending();
       }
     },

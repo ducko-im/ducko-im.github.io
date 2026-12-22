@@ -335,15 +335,30 @@ describe('offline', () => {
     const { engine, last } = setup();
     engine.setPresence('offline');
     engine.send('lena', 'hi');
-    expect(last('lena').status).toBe('sent');
+    expect(last('lena').status).toBe('sending');
     expect(vi.getTimerCount()).toBe(0);
     engine.setPresence('available');
+    expect(last('lena').status).toBe('sent');
     vi.advanceTimersByTime(600);
     expect(last('lena').status).toBe('delivered');
     vi.advanceTimersByTime(900);
     expect(last('lena').status).toBe('read');
     vi.runAllTimers();
     expect(last('lena').direction).toBe('in');
+  });
+
+  it('sends a message held in a room or a closed tab on reconnect too', () => {
+    const { engine, last } = setup();
+    engine.setPresence('offline');
+    for (const id of ['pond-club', 'marco']) {
+      engine.openChat(id);
+      engine.send(id, 'hi');
+      expect(last(id).status).toBe('sending');
+    }
+    engine.closeTab('marco');
+    engine.setPresence('available');
+    expect(last('pond-club').status).toBe('sent');
+    expect(last('marco').status).toBe('sent');
   });
 
   it('works with no active conversation, and the next one sends normally', () => {

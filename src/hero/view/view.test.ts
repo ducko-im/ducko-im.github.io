@@ -96,9 +96,9 @@ describe('emojiText', () => {
 });
 
 describe('renderTimeline', () => {
-  function lastMark(status: MessageStatus): number {
-    const html = renderTimeline(state((s) => (s.conversations.lena.messages.at(-1)!.status = status)));
-    return dom(html).querySelectorAll(`[data-message-id="lena-1375"] [data-delivery="${status}"] svg`).length;
+  function deliveryIcon(status: MessageStatus): Element {
+    const doc = dom(renderTimeline(state((s) => (s.conversations.lena.messages.at(-1)!.status = status))));
+    return doc.querySelector('[data-message-id="lena-1375"] [data-delivery]')!;
   }
 
   it('escapes typed bodies, including /me actions', () => {
@@ -119,9 +119,16 @@ describe('renderTimeline', () => {
     expect(dom(renderTimeline(state())).body.textContent).toContain('10 Oct 2026');
   });
 
-  it('renders two checks for read and one for delivered', () => {
-    expect(lastMark('read')).toBe(2);
-    expect(lastMark('delivered')).toBe(1);
+  it('renders one delivery icon of one size for every status, each named and drawn differently', () => {
+    const icons = (['sending', 'sent', 'delivered', 'read'] as const).map(deliveryIcon);
+    expect(icons.map((icon) => icon.getAttribute('aria-label'))).toEqual(['Sending', 'Sent', 'Delivered', 'Read']);
+    expect(icons.map((icon) => icon.querySelectorAll('svg').length)).toEqual([1, 1, 1, 1]);
+    expect(new Set(icons.map((icon) => icon.querySelector('svg')!.getAttribute('viewBox'))).size).toBe(1);
+    expect(new Set(icons.map((icon) => icon.querySelector('path')!.getAttribute('d'))).size).toBe(4);
+  });
+
+  it('renders no delivery icon on an incoming message', () => {
+    expect(dom(renderTimeline(state())).querySelector('[data-message-id="lena-1452"] [data-delivery]')).toBeNull();
   });
 
   it('draws every message’s time inside its bubble, within a group too, after an edited message’s label', () => {

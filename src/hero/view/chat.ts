@@ -2,7 +2,7 @@ import { ACTION_PREFIX } from '../commands';
 import { ME } from '../data';
 import { groupMessages, type TimelineRow } from '../grouping';
 import { partitionTabs, visibleTabCount } from '../tabs';
-import type { Conversation, HeroState, Message } from '../types';
+import type { Conversation, HeroState, Message, MessageStatus } from '../types';
 import { divider, isKey, titlebar, windowClass } from './chrome';
 import { escapeHtml } from './escape';
 import { formatDay, formatMinutesAgo, formatTime } from './format';
@@ -21,6 +21,7 @@ import {
   participantAvatar,
   participantCaption,
 } from './shared';
+import type { symbols } from './symbols';
 import { tw } from './tw';
 
 /** The placeholder of the composer and of an edited bubble's editor, which hugs it while empty. */
@@ -82,22 +83,27 @@ function senderName(state: HeroState, conversation: Conversation, message: Messa
   return conversation.kind === 'room' ? message.sender : state.contacts[message.sender].name;
 }
 
-const DELIVERY_LABELS = { delivered: 'Delivered', read: 'Read' } as const;
+/** Ducko's `DeliveryIcon`: a circle, dashed while sending, with a check once the message reached the contact, filled once they read it. */
+const DELIVERY_ICONS = {
+  sending: { label: 'Sending', symbol: 'circleDashedSending' },
+  sent: { label: 'Sent', symbol: 'circleSent' },
+  delivered: { label: 'Delivered', symbol: 'checkmarkCircleDelivered' },
+  read: { label: 'Read', symbol: 'checkmarkCircleFillRead' },
+} as const satisfies Record<MessageStatus, { label: string; symbol: keyof typeof symbols }>;
 
 /** The pieces of Ducko's `MessageMetadataView`, shared by the metadata and its reserve. */
 interface MetadataPieces {
   edited: boolean;
   time: string;
-  /** One check once the message reached the contact, two once they read it, none while it is only sent. */
-  delivery: keyof typeof DELIVERY_LABELS | null;
+  /** Null for an incoming message, which has no delivery icon. */
+  delivery: MessageStatus | null;
 }
 
 function metadataPieces(state: HeroState, message: Message): MetadataPieces {
-  const delivery = message.direction === 'out' && message.status !== 'sent' ? message.status : null;
-  return { edited: message.edited, time: formatTime(message.time, state.format), delivery };
+  return { edited: message.edited, time: formatTime(message.time, state.format), delivery: message.direction === 'out' ? message.status : null };
 }
 
-const metadataText = tw`text-mac-caption leading-[13px] font-semibold tabular-nums`;
+const metadataText = tw`text-mac-metadata leading-[11px] font-medium tabular-nums`;
 
 /**
  * The metadata, in the bubble's bottom trailing corner. Whether that corner is beside the last line or below it is the
@@ -108,23 +114,22 @@ function renderMetadata(state: HeroState, message: Message, { edited, time, deli
   const editedName =
     message.editedSecondsAgo === undefined ? '' : `<span class="${tw`sr-only`}">Edited ${formatMinutesAgo(message.editedSecondsAgo, state.format)}</span>`;
   const editedLabel = edited ? `<em${editedName ? ' aria-hidden="true"' : ''}>Edited</em>${editedName}` : '';
-  // The two checks overlap, as Ducko's stack with a spacing of -4 draws them.
   const mark = delivery
-    ? `<span class="${tw`ml-px flex`}" aria-label="${DELIVERY_LABELS[delivery]}" title="${DELIVERY_LABELS[delivery]}" data-delivery="${delivery}">${icon('checkmarkDelivery')}${delivery === 'read' ? icon('checkmarkDelivery', tw`-ml-1`) : ''}</span>`
+    ? `<span aria-label="${DELIVERY_ICONS[delivery].label}" title="${DELIVERY_ICONS[delivery].label}" data-delivery="${delivery}">${icon(DELIVERY_ICONS[delivery].symbol)}</span>`
     : '';
   const color = message.direction === 'out' ? tw`text-bubble-out-secondary` : tw`text-bubble-in-secondary`;
   return `<span data-metadata class="${tw`col-start-1 row-start-1 flex items-center gap-1 self-end justify-self-end select-none`} ${metadataText} ${color}">${editedLabel}<span>${time}</span>${mark}</span>`;
 }
 
 /**
- * Ducko's reserve: the metadata as one run, with the checks side by side instead of overlapping. An en space of the
- * body's font comes before it (6.5 px), and one of the caption's font (5 px) between its pieces. Appended to the
- * probe's text, it decides whether the metadata fits beside the last line. Alone on a line it is 15 px tall: Ducko's
- * 2 pt line spacing and the metadata's 13 pt.
+ * Ducko's reserve: the metadata as one run. An en space of the body's font comes before it (6.5 px), and one of the
+ * metadata's font (4.5 px) between its pieces. Appended to the probe's text, it decides whether the metadata fits beside
+ * the last line. Alone on a line it is as tall as Ducko's 2 pt line spacing and the metadata: 11 pt, or 12 pt with the
+ * delivery icon.
  */
 function renderReserve({ edited, time, delivery }: MetadataPieces): string {
-  const checks = delivery ? `<span class="${delivery === 'read' ? tw`w-[22px]` : tw`w-[11px]`}"></span>` : '';
-  return `<span class="${tw`inline-flex h-[15px] items-end gap-[5px] pl-[6.5px] align-bottom`} ${metadataText}">${edited ? '<em>Edited</em>' : ''}<span>${time}</span>${checks}</span>`;
+  const mark = delivery ? `<span class="${tw`w-3`}"></span>` : '';
+  return `<span class="${tw`inline-flex items-end gap-[4.5px] pl-[6.5px] align-bottom`} ${delivery ? tw`h-[14px]` : tw`h-[13px]`} ${metadataText}">${edited ? '<em>Edited</em>' : ''}<span>${time}</span>${mark}</span>`;
 }
 
 /** The open context menu, drawn in a layer over the chat window so it can reach past the window's edge, as Ducko's does. */

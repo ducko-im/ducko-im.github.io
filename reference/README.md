@@ -21,7 +21,7 @@ These are the accepted differences from the real app. Any other difference the l
 - **Traffic-light gloss.** A two-stop gradient and an edge stand in for macOS's radial gloss and halo.
 - **Menu glass tint.** Over colored content, such as a blue bubble, the app's glass tints more strongly than the web's translucent, blurred fill.
 - **Text rasterization.** AppKit draws text slightly heavier than browsers, and pixel snapping leaves offsets of up to 1 pt.
-- **Icon snapping.** Browsers snap an SVG to whole CSS pixels, so some icons sit 0.5 pt off the capture. The chat header's icons, the delivery checks and the group chevrons are off vertically. The room header's icons, the status chevron and the close button's hover glyph are off horizontally.
+- **Icon snapping.** Browsers snap an SVG to whole CSS pixels, so some icons sit 0.5 pt off the capture. The chat header's icons, the delivery icon and the group chevrons are off vertically. The room header's icons, the status chevron and the close button's hover glyph are off horizontally.
 - **Selection highlight.** The highlight behind selected message text sits 0.5 pt below the capture's, because the browser draws it on whole CSS pixels.
 - **Menu checkmark.** NSMenu draws its own state mark. The status menu shows the closest SF Symbol from the table in `symbols.swift`, which has its shape but not its exact pixels.
 - **Edited bubble width.** The editor in an edited bubble can be up to 1 pt narrower than the capture's. AppKit rounds the text's width up before adding the padding, and the browser lays the text out at its own fractional width.

@@ -107,7 +107,7 @@ done > <work>/counts-<before|after>.txt
 
 Read the zoom of every state whose count rose, and tune it unless what moved is a residual this step accepts.
 
-The edits also change the live hero. Before sign-off, check the live page `/` in light and dark: no scrolling at 1440×900, 1280×720, 1024×768 and 1024×700; scaled and not scrolling at 1280×600; the 820×1180 layout; the 390×844 phone deck. At every width, the Contacts window fits its expanded groups and shows the whole roster, Rooms included, without scrolling its list. Then, at 1440×900, send a message long enough to wrap and one ending in an emoji in the live hero. No bubble's text may run under or into its time, "Edited" label or checks, and no emoji may wrap onto a line of its own. The live hero formats times in the visitor's locale, so they can run longer than the lab's 24-hour times.
+The edits also change the live hero. Before sign-off, check the live page `/` in light and dark: no scrolling at 1440×900, 1280×720, 1024×768 and 1024×700; scaled and not scrolling at 1280×600; the 820×1180 layout; the 390×844 phone deck. At every width, the Contacts window fits its expanded groups and shows the whole roster, Rooms included, without scrolling its list. Then, at 1440×900, send a message long enough to wrap and one ending in an emoji in the live hero. No bubble's text may run under or into its time, "Edited" label or delivery icon, and no emoji may wrap onto a line of its own. The live hero formats times in the visitor's locale, so they can run longer than the lab's 24-hour times.
 
 ## Step 6: Sign Off
 

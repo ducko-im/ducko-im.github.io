@@ -21,6 +21,8 @@
   --text-mac-callout: 12px;
   --text-mac-subheadline: 11px;
   --text-mac-caption: 10px;
+  /* The time in a message bubble, which Ducko sets below macOS's smallest text style */
+  --text-mac-metadata: 9px;
 
   --radius-window: 16px;
 

@@ -36,7 +36,10 @@ let table: [(key: String, symbol: String, font: Font)] = [
     ("person2", "person.2", .style(.body)), // ChatHeaderView
     ("chevronDownMenu", "chevron.down", .system(7.6, .heavy)), // the borderless menu's indicator, matched against chat-key
     ("pencilSubject", "pencil", .style(.caption1)), // RoomSubjectView
-    ("checkmarkDelivery", "checkmark", .style(.caption2)), // MessageMetadataView
+    ("circleDashedSending", "circle.dashed", .system(9, .medium)), // DeliveryIcon in MessageMetadataView
+    ("circleSent", "circle", .system(9, .medium)), // DeliveryIcon in MessageMetadataView
+    ("checkmarkCircleDelivered", "checkmark.circle", .system(9, .medium)), // DeliveryIcon in MessageMetadataView
+    ("checkmarkCircleFillRead", "checkmark.circle.fill", .system(9, .medium)), // DeliveryIcon in MessageMetadataView
     ("xmarkCircleFill", "xmark.circle.fill", .style(.body)), // the tab's close button
     ("xmarkCircleFillEdit", "xmark.circle.fill", .style(.title3)), // MessageEditBubble's Cancel
     ("checkmarkCircleFillEdit", "checkmark.circle.fill", .style(.title3)), // MessageEditBubble's Save
