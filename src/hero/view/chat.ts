@@ -36,7 +36,12 @@ function hintButton(anchor: string, label: string, content: string, classes = to
 }
 
 function lockMenu(): string {
-  return hintButton('lock', 'Encryption', `${icon('lockOpen')}${icon('chevronDownMenu')}`, tw`mr-[5px] ml-[3px] flex items-center gap-0.5 text-label`);
+  return hintButton(
+    'lock',
+    'Encryption',
+    `${icon('lockOpen')}${icon('chevronDownMenu')}`,
+    tw`mr-[5px] ml-[3px] flex items-center gap-0.5 text-secondary-label`,
+  );
 }
 
 export function renderChatHeader(state: HeroState): string {
