@@ -206,6 +206,54 @@
       "description": "Own status Offline: offline strip under the chat header"
     },
     {
+      "id": "chat-reactions",
+      "window": "chat",
+      "appearances": ["light", "dark"],
+      "description": "Reactions at the bubbles' lower edge: your own, others' and one with a count"
+    },
+    {
+      "id": "chat-room-reactions",
+      "window": "chat",
+      "appearances": ["light", "dark"],
+      "description": "Pond Club with more reactions on a message than fit, and \"+N\" for the rest"
+    },
+    {
+      "id": "chat-reactions-list",
+      "window": "chat",
+      "appearances": ["light", "dark"],
+      "description": "The list of all reactions open at \"+N\""
+    },
+    {
+      "id": "chat-hover-bar",
+      "window": "chat",
+      "appearances": ["light", "dark"],
+      "description": "Pointer on an incoming message: React, Reply and \"…\" beside its bubble"
+    },
+    {
+      "id": "chat-hover-bar-outgoing",
+      "window": "chat",
+      "appearances": ["light", "dark"],
+      "description": "Pointer on a sent message: the same buttons mirrored on its other side"
+    },
+    {
+      "id": "chat-reaction-picker",
+      "window": "chat",
+      "appearances": ["light", "dark"],
+      "description": "The emoji to react with open at React, the own reaction marked"
+    },
+    {
+      "id": "chat-replying",
+      "window": "chat",
+      "appearances": ["light", "dark"],
+      "description": "Reply bar above the message field"
+    },
+    {
+      "id": "chat-replies",
+      "window": "chat",
+      "appearances": ["light", "dark"],
+      "description": "Replies on both sides with the message they answer quoted in the bubble"
+    },
+    {
       "id": "dock-badge",
       "window": "dock",
       "appearances": ["light", "dark"],

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FIXTURE_NOW, initialState } from './data';
 import { createEngine } from './engine';
 import { createAmbient } from './scheduler';
-import { PERSONAS, STORY } from './script';
+import { STORY, VOTE } from './script';
 import { createStore } from './store';
 import { createTimers } from './timers';
 
@@ -30,17 +30,30 @@ beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
 describe('createAmbient', () => {
-  const [firstRoomSender, firstRoomBeat] = PERSONAS['pond-club'].beats[0];
+  /** The storyline's first word in the room, after the nudge to the vote, Jonas and Noah. */
+  const ROOM_SPEAKS_AT = 4 * 8500;
 
   it('plays the storyline in order, into chats without a tab too', () => {
     const { state, last } = setup();
-    vi.advanceTimersByTime(8500);
-    expect(last('pond-club')).toMatchObject({ sender: firstRoomSender, body: firstRoomBeat });
-    vi.advanceTimersByTime(8500);
+    vi.advanceTimersByTime(8500 + 1500);
+    expect(last('lena').body).toBe(VOTE.nudge.line);
+    vi.advanceTimersByTime(8500 - 1500);
     expect(state().conversations.jonas.typing).toBe(true);
     vi.advanceTimersByTime(1500);
-    expect(last('jonas')).toMatchObject({ sender: 'jonas', body: PERSONAS.jonas.beats[0] });
+    expect(last('jonas')).toMatchObject({ sender: 'jonas', body: 'Crisps or pretzels for tonight?' });
     expect(state().conversations.jonas.unread).toBe(1);
+  });
+
+  it('has the host settle a vote the visitor left open, and other chats hear of it', () => {
+    const { state, last } = setup();
+    const settled = STORY.findIndex((step) => 'vote' in step && step.vote === 'settle') + 1;
+    vi.advanceTimersByTime(settled * 8500);
+    expect(last('pond-club')).toMatchObject({ sender: VOTE.host, body: VOTE.spots['🪨'].settled[1] });
+    vi.advanceTimersByTime(400);
+    const vote = state().conversations['pond-club'].messages.find((m) => m.id === VOTE.messageId)!;
+    expect(vote.reactions.find((r) => r.emoji === '🪨')!.people).toEqual(['Mateo', VOTE.host]);
+    vi.advanceTimersByTime(2 * 8500 + 1500);
+    expect(state().conversations.lena.messages.some((m) => m.body === VOTE.spots['🪨'].echoes[1][1])).toBe(true);
   });
 
   it('stays quiet while the visitor drafts a message, without stalling a reply', () => {
@@ -62,19 +75,20 @@ describe('createAmbient', () => {
     vi.advanceTimersByTime(60_000);
     expect(roomCount()).toBe(count);
     ambient.setPaused('hidden', false);
-    vi.advanceTimersByTime(8500);
+    vi.advanceTimersByTime(ROOM_SPEAKS_AT);
     expect(roomCount()).toBe(count + 1);
   });
 
   it('holds a step while its conversation answers the visitor', () => {
     const { engine, last, roomCount } = setup();
     const count = roomCount();
-    vi.advanceTimersByTime(8000);
+    vi.advanceTimersByTime(ROOM_SPEAKS_AT - 500);
+    engine.openChat('pond-club');
     engine.send('pond-club', 'anyone there?');
-    vi.advanceTimersByTime(2250);
+    vi.advanceTimersByTime(3250);
     expect(roomCount()).toBe(count + 2);
     vi.advanceTimersByTime(8500);
-    expect(last('pond-club')).toMatchObject({ sender: firstRoomSender, body: firstRoomBeat });
+    expect(last('pond-club')).toMatchObject({ sender: 'Amara', body: 'Does anyone have a spare blanket? Mine smells of swan' });
   });
 
   it('passes on a plan the visitor mentioned before the story goes on', () => {

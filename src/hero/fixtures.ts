@@ -1,8 +1,9 @@
 import manifest from '../../reference/states.json';
 import { isAction } from './commands';
 import { EMPTY_INPUT, FIXTURE_NOW, initialState } from './data';
+import { popoverAt, withReaction } from './reactions';
 import { TAB_BAR_INSET } from './tabs';
-import type { Contact, Conversation, Group, HeroState, Message, MessageStatus, Participant, Presence, Room } from './types';
+import type { Contact, Conversation, Group, HeroState, Message, MessageStatus, Participant, Presence, Reaction, Room } from './types';
 
 /** The `content.json` contract version these fixtures read. */
 export const CONTENT_VERSION = 1;
@@ -15,6 +16,10 @@ interface ContentMessage {
   body: string;
   status?: MessageStatus;
   editedSecondsAgo?: number;
+  /** The id of the message it answers. */
+  replyTo?: string;
+  /** Who reacted, named as in `from`, with all their emoji. */
+  reactions?: { from: string; emojis: string[] }[];
 }
 
 interface ContentConversation {
@@ -37,9 +42,10 @@ interface ContentState {
   typing?: string[];
   input?: string | null;
   editing?: string | null;
-  hover?: { statusPicker?: boolean; tab?: string; trafficLights?: boolean } | null;
+  replying?: string | null;
+  hover?: { statusPicker?: boolean; tab?: string; trafficLights?: boolean; message?: string } | null;
   select?: { message: string; range: [number, number] } | null;
-  menu?: 'status' | { message: string } | null;
+  menu?: 'status' | { message: string } | { picker: string } | { reactions: string } | null;
 }
 
 /** The ducko repo's demo content: what every reference state shows. */
@@ -66,6 +72,7 @@ const DEFAULTS: Required<Omit<ContentState, 'key'>> = {
   typing: [],
   input: null,
   editing: null,
+  replying: null,
   hover: null,
   select: null,
   menu: null,
@@ -92,16 +99,26 @@ function emptyConversation(id: string, kind: Conversation['kind']): Conversation
 
 function message(content: Content, conversation: ContentConversation, m: ContentMessage): Message {
   const outgoing = m.from === 'me';
+  const senderOf = (from: string) => (from === 'peer' ? conversation.peer : from);
+  const quoted =
+    m.replyTo &&
+    resolve(
+      conversation.messages.find((other) => other.id === m.replyTo),
+      `message ${m.replyTo}`,
+    );
+  const added = (m.reactions ?? []).flatMap(({ from, emojis }) => emojis.map((emoji) => ({ person: senderOf(from), emoji })));
   return {
     id: m.id,
     direction: outgoing ? 'out' : 'in',
-    sender: outgoing ? 'me' : m.from === 'peer' ? conversation.peer : m.from,
+    sender: senderOf(m.from),
     body: m.body,
     time: Date.parse(`${content.presentation.date}T${m.time}Z`),
     status: outgoing ? (m.status ?? 'sent') : 'sent',
     edited: m.editedSecondsAgo !== undefined,
     editedSecondsAgo: m.editedSecondsAgo,
     action: isAction(m.body),
+    reactions: added.reduce<Reaction[]>((reactions, { person, emoji }) => withReaction(reactions, person, emoji), []),
+    quote: quoted ? { messageId: quoted.id, sender: senderOf(quoted.from), body: quoted.body } : null,
   };
 }
 
@@ -184,12 +201,17 @@ export function stateFor(id: string, content: Content, chatWidth: number): HeroS
     ).status = spec.lastOutgoingStatus;
   if (active && spec.input) active.draft = spec.input;
   if (active && spec.editing) active.edit = { messageId: spec.editing, text: activeMessage(spec.editing).body };
+  if (active && spec.replying) active.replyingTo = activeMessage(spec.replying).id;
 
   const { hover, select, menu } = spec;
   let forcedHover: HeroState['forcedHover'] = null;
   if (hover?.statusPicker) forcedHover = { kind: 'status', id: 'own' };
   else if (hover?.tab) forcedHover = { kind: 'tab', id: peer(hover.tab).id };
   else if (hover?.trafficLights) forcedHover = { kind: 'lights', id: manifestState.window };
+  const atMessage = menu === 'status' ? null : menu;
+  let popover: HeroState['popover'] = null;
+  if (atMessage && 'picker' in atMessage) popover = popoverAt('picker', activeMessage(atMessage.picker), base.emojiUses);
+  else if (atMessage && 'reactions' in atMessage) popover = popoverAt('reactions', activeMessage(atMessage.reactions), base.emojiUses);
   const forcedSelection = select ? { messageId: activeMessage(select.message).id, start: select.range[0], end: select.range[1] } : null;
 
   return {
@@ -209,7 +231,9 @@ export function stateFor(id: string, content: Content, chatWidth: number): HeroS
     selectedRowId: spec.selectedContact === null ? null : resolve(contacts[spec.selectedContact], `contact ${spec.selectedContact}`).id,
     frontWindow,
     openMenu: menu === 'status' ? 'status' : null,
-    contextMenu: menu && menu !== 'status' ? { messageId: activeMessage(menu.message).id } : null,
+    contextMenu: atMessage && 'message' in atMessage ? { messageId: activeMessage(atMessage.message).id, fromBar: false } : null,
+    popover,
+    tappedMessageId: hover?.message ? activeMessage(hover.message).id : null,
     forcedHover,
     forcedSelection,
   };

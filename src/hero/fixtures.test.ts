@@ -75,7 +75,13 @@ describe('stateFor', () => {
     ['contacts-selected-key', { selectedContact: 'lena' }, { selectedRowId: 'lena' }],
     ['contacts-status-menu', { menu: 'status' }, { openMenu: 'status', contextMenu: null }],
     ['contacts-status-hover', { hover: { statusPicker: true } }, { forcedHover: { kind: 'status', id: 'own' } }],
-    ['chat-context-menu', { menu: { message: 'OUT' } }, { openMenu: null, contextMenu: { messageId: 'OUT' } }],
+    ['chat-context-menu', { menu: { message: 'OUT' } }, { openMenu: null, contextMenu: { messageId: 'OUT', fromBar: false } }],
+    ['chat-hover-bar', { hover: { message: 'IN' } }, { tappedMessageId: 'IN', forcedHover: null }],
+    [
+      'chat-reaction-picker',
+      { menu: { picker: 'IN' } },
+      { contextMenu: null, popover: { kind: 'picker', messageId: 'IN', emojis: ['👍', '❤️', '😂', '😮', '😢', '🎉'] } },
+    ],
     ['chat-tab-hover', { tabs: ['lena', 'marco'], hover: { tab: 'marco' } }, { forcedHover: { kind: 'tab', id: 'marco' } }],
     ['chat-grouped', { tabs: ['lena-short'] }, { openTabs: ['lena'], activeConversationId: 'lena' }],
     ['contacts-lights-hover', { hover: { trafficLights: true } }, { forcedHover: { kind: 'lights', id: 'contacts' } }],
@@ -91,6 +97,39 @@ describe('stateFor', () => {
     expect(state.conversations.marco.typing).toBe(true);
     expect(state.conversations.lena.typing).toBe(false);
     expect(state.conversations.lena.messages.filter((m) => m.direction === 'out').map((m) => m.status)).toEqual(['delivered', 'read']);
+  });
+
+  it('maps reactions, a reply’s quote and the message being answered', () => {
+    const messages = [
+      {
+        id: 'ASK',
+        from: 'Lena',
+        time: '12:00:00',
+        body: 'Peas?',
+        reactions: [
+          { from: 'Marco', emojis: ['👍', '🦆'] },
+          { from: 'me', emojis: ['👍'] },
+        ],
+      },
+      { id: 'REPLY', from: 'me', time: '12:01:00', body: 'Always', replyTo: 'ASK' },
+    ];
+    const conversations = { pondclub: { peer: 'pondclub', kind: 'room' as const, messages } };
+    const entry = { tabs: ['pondclub'], rooms: ['pondclub'], replying: 'ASK', menu: { reactions: 'ASK' } };
+    const state = stateFor('chat-reactions-list', content({ 'chat-reactions-list': entry }, { conversations }), 500);
+    expect(state.conversations.pondclub).toMatchObject({
+      replyingTo: 'ASK',
+      messages: [
+        {
+          quote: null,
+          reactions: [
+            { emoji: '👍', people: ['Marco', 'me'] },
+            { emoji: '🦆', people: ['Marco'] },
+          ],
+        },
+        { reactions: [], quote: { messageId: 'ASK', sender: 'Lena', body: 'Peas?' } },
+      ],
+    });
+    expect(state.popover).toEqual({ kind: 'reactions', messageId: 'ASK', emojis: ['👍', '🦆'] });
   });
 
   it('orders the roster as Ducko does: groups and their members by name', () => {

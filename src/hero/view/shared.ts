@@ -1,5 +1,5 @@
 import { DUCK_AVATAR, PRESENCE_LABELS } from '../data';
-import type { Avatar, Conversation, HeroState, Participant, Presence, Room } from '../types';
+import type { Avatar, Conversation, HeroState, Message, Participant, Presence, Room } from '../types';
 import { escapeHtml } from './escape';
 import { icon } from './icons';
 import { tw } from './tw';
@@ -15,13 +15,16 @@ const DOT_CLASSES: Record<Presence, string> = {
 const EMOJI = /\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier}|\u200D\p{Extended_Pictographic})*/gu;
 
 /**
- * Escapes `text` and enlarges its emoji: AppKit draws Apple Color Emoji about 1.28 times as large as the browser does at
- * the same font size. At the 13 pt body size it also draws it 1 pt further right, with an advance 1.7 pt shorter. Smaller
- * text gets the same offsets unscaled. Tracking shortens the advance, since a negative margin would make the browser
- * wrap an emoji that exactly fills the rest of its line.
+ * Escapes `text` and draws its emoji as AppKit does. At the same font size, AppKit and WebKit draw an emoji about 1.28
+ * times as large as Chrome. AppKit gives it 19 px of width at the 13 px body size. The width is set, since Chrome gives an
+ * emoji less room on a Retina display than on others.
  */
 export function emojiText(text: string): string {
-  return escapeHtml(text).replace(EMOJI, (emoji) => `<span class="${tw`relative top-px left-px text-[1.28em] leading-0 tracking-[-1.7px]`}">${emoji}</span>`);
+  return escapeHtml(text).replace(
+    EMOJI,
+    (emoji) =>
+      `<span class="${tw`inline-block w-[round(1.44em,1px)] text-center whitespace-nowrap`}"><span class="${tw`relative top-[1.5px] text-[1.28em] leading-0 webkit:top-0 webkit:text-[1em]`}">${emoji}</span></span>`,
+  );
 }
 
 export function presenceDot(presence: Presence): string {
@@ -49,6 +52,11 @@ export function conversationName(state: HeroState, id: string): string {
 
 export function activeConversation(state: HeroState): Conversation | null {
   return state.activeConversationId === null ? null : state.conversations[state.activeConversationId];
+}
+
+/** A message of the active conversation. */
+export function activeMessage(state: HeroState, id: string | null): Message | undefined {
+  return activeConversation(state)?.messages.find((m) => m.id === id);
 }
 
 export function isInRooms(state: HeroState): boolean {
@@ -94,7 +102,8 @@ export function avatar(avatar: Avatar, name: string, size: number, duckMode: boo
   const base = tw`grid shrink-0 place-items-center overflow-hidden rounded-full leading-none text-white`;
   if (shown.emoji && shown.gradient) {
     const style = `width:${size}px;height:${size}px;font-size:${Math.round(size * 0.58)}px;background:linear-gradient(${shown.gradient[0]},${shown.gradient[1]})`;
-    return `<span class="${base}" style="${style}" data-avatar>${shown.emoji}</span>`;
+    // Ducko's avatars are pictures, whose emoji are drawn large and scaled down, so WebKit's enlargement is taken back.
+    return `<span class="${base}" style="${style}" data-avatar><span class="${tw`webkit:text-[0.8em]`}">${shown.emoji}</span></span>`;
   }
   const style = `width:${size}px;height:${size}px;font-size:${size * 0.4}px;background:linear-gradient(135deg,var(--mac-blue),color-mix(in srgb,var(--mac-blue) 70%,transparent))`;
   return `<span class="${base} ${tw`font-semibold`}" style="${style}" data-avatar>${escapeHtml(initials(name))}</span>`;

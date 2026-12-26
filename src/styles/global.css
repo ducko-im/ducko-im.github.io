@@ -13,6 +13,13 @@
   }
 }
 
+/* WebKit, told apart by a system font that only it knows. It draws small emoji as large as AppKit does. */
+@custom-variant webkit {
+  @supports (font: -apple-system-body) {
+    @slot;
+  }
+}
+
 @theme {
   --font-mac: -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
 
@@ -51,6 +58,14 @@
   --color-bubble-out: var(--mac-bubble-out);
   --color-bubble-in-secondary: var(--mac-bubble-in-secondary);
   --color-bubble-out-secondary: var(--mac-bubble-out-secondary);
+  --color-reaction: var(--mac-reaction);
+  --color-reaction-border: var(--mac-reaction-border);
+  --color-reaction-text: var(--mac-reaction-text);
+  --color-own-reaction: var(--mac-own-reaction);
+  --color-own-reaction-border: var(--mac-own-reaction-border);
+  --color-own-reaction-text: var(--mac-own-reaction-text);
+  --color-popover: var(--mac-popover);
+  --color-popover-edge: var(--mac-popover-edge);
   --color-presence-available: var(--mac-green);
   --color-presence-away: var(--mac-yellow);
   --color-presence-dnd: var(--mac-red);
@@ -68,6 +83,7 @@
 
   --shadow-window: var(--mac-window-shadow);
   --shadow-menu: var(--mac-menu-shadow);
+  --shadow-popover: 0 0 0 0.5px var(--mac-popover-edge), var(--mac-popover-shadow);
   --shadow-titlebar: 0 0.5px 0 var(--mac-titlebar-separator);
   --shadow-light-close: var(--mac-light-close-edge);
   --shadow-light-minimize: var(--mac-light-minimize-edge);
@@ -86,6 +102,12 @@
     --mac-bubble-in-secondary: rgb(0 0 0 / 0.5);
     --mac-bubble-out-secondary: rgb(255 255 255 / 0.85);
     --mac-separator: #e6e6e6;
+    --mac-reaction: #f3f3f6;
+    --mac-reaction-border: #d6d6d8;
+    --mac-reaction-text: #444445;
+    --mac-own-reaction: #d6e6f5;
+    --mac-own-reaction-border: #307abd;
+    --mac-own-reaction-text: #1d5c94;
 
     /* macOS system colors */
     --mac-window: #ffffff;
@@ -125,6 +147,9 @@
     --mac-light-zoom-glyph: #368800;
     --mac-menu: rgb(255 255 255 / 0.7);
     --mac-menu-separator: rgb(0 0 0 / 0.13);
+    --mac-popover: rgb(250 250 250 / 0.86);
+    --mac-popover-edge: rgb(0 0 0 / 0.18);
+    --mac-popover-shadow: 0 6px 18px rgb(0 0 0 / 0.2);
     --mac-window-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.22), 0 30px 80px -10px rgb(0 0 0 / 0.45), 0 10px 24px -8px rgb(0 0 0 / 0.25);
     --mac-menu-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.18), 0 10px 30px rgb(0 0 0 / 0.22);
 
@@ -134,6 +159,12 @@
       --mac-bubble-out: #3c7bb1;
       --mac-bubble-in-secondary: rgb(255 255 255 / 0.5);
       --mac-separator: #393939;
+      --mac-reaction: #2c2c2f;
+      --mac-reaction-border: #525254;
+      --mac-reaction-text: #d5d5d5;
+      --mac-own-reaction: #20415d;
+      --mac-own-reaction-border: #5b9bd2;
+      --mac-own-reaction-text: #c4e0f8;
 
       --mac-window: #232323;
       --mac-window-background: #1e1e1e;
@@ -169,6 +200,9 @@
       --mac-light-zoom-glyph: #2e7300;
       --mac-menu: rgb(96 96 96 / 0.49);
       --mac-menu-separator: rgb(255 255 255 / 0.18);
+      --mac-popover: rgb(70 70 70 / 0.9);
+      --mac-popover-edge: rgb(255 255 255 / 0.36);
+      --mac-popover-shadow: 0 6px 18px rgb(0 0 0 / 0.45);
       --mac-window-shadow: 0 0 0 0.5px rgb(255 255 255 / 0.18), 0 30px 90px -10px rgb(0 0 0 / 0.8), 0 0 60px -10px rgb(0 166 244 / 0.25);
       --mac-menu-shadow: 0 0 0 0.5px rgb(255 255 255 / 0.15), 0 10px 30px rgb(0 0 0 / 0.5);
     }

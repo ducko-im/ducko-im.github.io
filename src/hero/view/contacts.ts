@@ -48,7 +48,7 @@ export function renderStatusHeader(state: HeroState): string {
     ${presenceDot(state.ownPresence)}
     <div class="${tw`flex min-w-0 flex-col items-start gap-0.5`}">
       <span class="${tw`truncate font-semibold`}">${escapeHtml(ME.name)}</span>
-      <button type="button" data-action="status-menu" aria-haspopup="menu" aria-expanded="${expanded}" class="${tw`-mx-[5px] flex items-center gap-[3px] rounded-[5px] px-[5px] py-px text-mac-callout text-secondary-label hover:bg-hover-fill`} ${hovered ? tw`bg-hover-fill` : ''}">
+      <button type="button" data-action="status-menu" aria-haspopup="menu" aria-expanded="${expanded}" class="${tw`-mx-[5px] flex items-center gap-[3px] rounded-[5px] px-[5px] py-px text-mac-callout text-secondary-label hover:bg-hover-fill`} ${hovered ? tw`bg-hover-fill` : ''} ${expanded ? tw`opacity-75` : ''}">
         <span>${escapeHtml(PRESENCE_LABELS[state.ownPresence])}</span>${icon('chevronDownStatus')}
       </button>
     </div>

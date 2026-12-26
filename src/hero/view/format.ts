@@ -13,6 +13,13 @@ export function formatter(locale: string, options: Intl.DateTimeFormatOptions): 
   return cached;
 }
 
+const nameList = new Intl.ListFormat('en-GB', { type: 'conjunction' });
+
+/** In English whatever the visitor's locale, as the rest of the hero's text. */
+export function formatNames(names: string[]): string {
+  return nameList.format(names);
+}
+
 export function formatTime(time: number, { locale, timeZone }: HeroState['format']): string {
   return formatter(locale, { timeStyle: 'short', timeZone }).format(time);
 }

@@ -39,6 +39,20 @@ export interface Room {
 /** `sending` holds an outgoing message until the visitor is online. */
 export type MessageStatus = 'sending' | 'sent' | 'delivered' | 'read';
 
+/** An emoji on a message, and who has it there in the order they added it: `me`, a contact id or room nicknames. */
+export interface Reaction {
+  emoji: string;
+  people: string[];
+}
+
+/** What a reply shows of the message it answers. */
+export interface Quote {
+  messageId: string;
+  /** As `Message.sender`. */
+  sender: string;
+  body: string;
+}
+
 export interface Message {
   id: string;
   direction: 'in' | 'out';
@@ -51,6 +65,9 @@ export interface Message {
   /** How long ago the edit happened, for the "Edited" label's accessible name. The live hero leaves it unset. */
   editedSecondsAgo?: number;
   action: boolean;
+  /** In the order the emoji first arrived. */
+  reactions: Reaction[];
+  quote: Quote | null;
 }
 
 /** A sent message opened for editing in its bubble, apart from the composer's draft. */
@@ -67,9 +84,17 @@ export interface Conversation {
   typing: boolean;
   draft: string;
   edit: MessageEdit | null;
+  /** The message the composer's draft replies to. */
+  replyingTo: string | null;
   /** A reply is owed for these outgoing messages, answered together. It survives going offline and resumes on reconnect. */
   pendingReply: { messageIds: string[]; egg: boolean } | null;
 }
+
+/**
+ * What is open at a message: the picker with its six `emojis`, the emoji panel behind its last button, or the list of
+ * all reactions behind "+N". The list keeps an emoji nobody has anymore, so nothing moves under the pointer.
+ */
+export type Popover = { kind: 'picker' | 'reactions'; messageId: string; emojis: string[] } | { kind: 'panel'; messageId: string };
 
 export interface HeroState {
   ownPresence: Presence;
@@ -88,7 +113,13 @@ export interface HeroState {
   openMenu: 'status' | 'overflow' | null;
   /** What the overflow menu lists: the tabs that were not fully in view when it opened. */
   overflowTabs: string[];
-  contextMenu: { messageId: string } | null;
+  /** The bar's "…" opens it with only what the bar leaves out. */
+  contextMenu: { messageId: string; fromBar: boolean } | null;
+  popover: Popover | null;
+  /** The message whose bar a tap shows. With a mouse, the bar follows the pointer without any state. */
+  tappedMessageId: string | null;
+  /** The visitor's uses of each emoji, faded with every later use of any. They rank the six the picker offers. */
+  emojiUses: Record<string, number>;
   hint: { anchorId: string } | null;
   duckMode: boolean;
   splash: number;

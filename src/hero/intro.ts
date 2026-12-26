@@ -43,16 +43,15 @@ export function createIntro(engine: Engine, timers: Timers, target: HeroState, o
       ]);
       at += 1300;
     } else {
-      let id = '';
-      steps.push([
-        at,
-        () => {
-          id = engine.replay(CHAT_ID, message);
-        },
-      ]);
-      steps.push([at + 300, () => engine.advanceStatus(CHAT_ID, id, 'delivered')]);
-      steps.push([at + 600, () => engine.advanceStatus(CHAT_ID, id, message.status)]);
+      steps.push([at, () => engine.replay(CHAT_ID, message)]);
+      steps.push([at + 300, () => engine.advanceStatus(CHAT_ID, message.id, 'delivered')]);
+      steps.push([at + 600, () => engine.advanceStatus(CHAT_ID, message.id, message.status)]);
       at += 900;
+    }
+    if (message.reactions.length > 0) {
+      // Waits longer than a next message would, so the visitor sees the reaction arrive.
+      at += 300;
+      steps.push([at, () => engine.updateReactions(CHAT_ID, message.id, () => message.reactions)]);
     }
   }
   target.conversations[ROOM_ID].messages.forEach((message, index) => steps.push([1800 + index * 1400, () => engine.receive(ROOM_ID, message)]));

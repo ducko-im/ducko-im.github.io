@@ -1,11 +1,12 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
 import { FIXTURE_NOW, initialState } from '../data';
-import type { HeroState, MessageStatus } from '../types';
+import type { HeroState, Message, MessageStatus } from '../types';
 import { renderChatHeader, renderChatWindow, renderComposer, renderTabs, renderTimeline } from './chat';
 import { contactsWindowHeight, renderContactsList, renderContactsWindow, rosterHeight } from './contacts';
 import { escapeHtml } from './escape';
 import { formatTime } from './format';
+import { renderReplyBar } from './reactions';
 import { emojiText } from './shared';
 
 function state(edit: (state: HeroState) => void = () => {}): HeroState {
@@ -90,7 +91,7 @@ describe('rosterHeight', () => {
 
 describe('emojiText', () => {
   it('enlarges each emoji as one unit, skin tones and joined sequences included', () => {
-    const spans = [...dom(emojiText('hi 👋🏽 from 👩‍💻 with ☕️')).querySelectorAll('span')];
+    const spans = [...dom(emojiText('hi 👋🏽 from 👩‍💻 with ☕️')).querySelectorAll('body > span')];
     expect(spans.map((span) => span.textContent)).toEqual(['👋🏽', '👩‍💻', '☕️']);
   });
 });
@@ -143,6 +144,57 @@ describe('renderTimeline', () => {
     const bubbles = [...doc.querySelectorAll('[data-bubble]')];
     expect(bubbles.every((bubble) => /\d\d:\d\d$/.test(bubble.querySelector('[data-metadata]')!.textContent!))).toBe(true);
     expect(doc.querySelector('[data-bubble][data-id="next"] [data-metadata]')!.textContent).toBe('Edited14:07');
+  });
+});
+
+describe('reactions and quotes', () => {
+  function lenaRow(edit: (message: Message) => void): Element {
+    return dom(renderTimeline(state((s) => edit(s.conversations.lena.messages[0])))).querySelector('[data-message-id="lena-1580"]')!;
+  }
+
+  it('shows an emoji once with its count, and who has it with the visitor first', () => {
+    const chip = lenaRow((m) => (m.reactions = [{ emoji: '🎉', people: ['lena', 'me'] }])).querySelector('[data-emoji]')!;
+    expect(chip.textContent).toBe('🎉2');
+    expect(chip.getAttribute('title')).toBe('You and Lena Fischer');
+    expect(chip.getAttribute('aria-label')).toBe('🎉, 2, You and Lena Fischer');
+    expect(chip.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('puts all but the first five emoji behind +N', () => {
+    const row = lenaRow((m) => (m.reactions = ['1', '2', '3', '4', '5', '6', '7'].map((emoji) => ({ emoji, people: [emoji === '7' ? 'me' : 'lena'] }))));
+    expect(row.querySelectorAll('[data-emoji]')).toHaveLength(5);
+    const more = row.querySelector('[data-action="list-reactions"]')!;
+    expect(more.textContent).toBe('+2');
+    expect(more.getAttribute('aria-label')).toBe('2 more reactions, including yours');
+  });
+
+  it('can’t be changed while offline, when the bar has no React either', () => {
+    const doc = dom(renderTimeline(state((s) => (s.ownPresence = 'offline'))));
+    expect(doc.querySelector('[data-chips]')!.textContent).toBe('❤️');
+    expect(doc.querySelector('[data-action="toggle-reaction"], [data-action="open-picker"]')).toBeNull();
+    expect(doc.querySelector('[data-action="start-reply"]')).not.toBeNull();
+  });
+
+  it('hides every bar, and an edited message’s reactions, while an edit is open', () => {
+    const doc = dom(renderTimeline(state((s) => (s.conversations.lena.edit = { messageId: 'lena-1488', text: 'x' }))));
+    expect(doc.querySelector('[data-bar], [data-chips]')).toBeNull();
+  });
+
+  it('escapes a quoted text in the bubble and above the composer', () => {
+    const body = '<img src=x onerror=alert(1)>';
+    const quoting = lenaRow((m) => (m.quote = { messageId: 'x', sender: 'me', body }));
+    expect(quoting.querySelector('img')).toBeNull();
+    expect(quoting.querySelector('[data-quote]')!.textContent).toContain(body);
+    const bar = dom(
+      renderReplyBar(
+        state((s) => {
+          s.conversations.lena.messages[0].body = body;
+          s.conversations.lena.replyingTo = 'lena-1580';
+        }),
+      ),
+    );
+    expect(bar.querySelector('img')).toBeNull();
+    expect(bar.body.textContent).toContain(body);
   });
 });
 
@@ -272,7 +324,9 @@ describe('renderChatHeader', () => {
 
 describe('renderChatWindow', () => {
   it('lets clicks through the context menu’s layer to the window, while the menu takes them', () => {
-    const menu = dom(renderChatWindow(state((s) => (s.contextMenu = { messageId: 'lena-1375' })))).querySelector('[role="menu"][aria-label="Message"]')!;
+    const menu = dom(renderChatWindow(state((s) => (s.contextMenu = { messageId: 'lena-1375', fromBar: false })))).querySelector(
+      '[role="menu"][aria-label="Message"]',
+    )!;
     expect(menu.parentElement!.classList.contains('pointer-events-none')).toBe(true);
     expect(menu.classList.contains('pointer-events-auto')).toBe(true);
   });

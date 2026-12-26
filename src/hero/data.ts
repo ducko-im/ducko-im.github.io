@@ -5,8 +5,8 @@ export const ME = { name: 'Tobias', avatar: { emoji: '🦆', gradient: ['rgb(255
 
 export const DUCK_AVATAR: Avatar = ME.avatar;
 
-/** A conversation's composer and edit before the visitor types: no draft and no open edit. */
-export const EMPTY_INPUT: Pick<Conversation, 'draft' | 'edit'> = { draft: '', edit: null };
+/** A conversation's composer and edit before the visitor types: no draft, no reply and no open edit. */
+export const EMPTY_INPUT: Pick<Conversation, 'draft' | 'edit' | 'replyingTo'> = { draft: '', edit: null, replyingTo: null };
 
 export const WINDOW_SIZES = { contacts: { width: 200 }, chat: { width: 500, height: 450 } };
 
@@ -59,12 +59,12 @@ const GROUPS = [
   { id: 'rooms', name: 'Rooms', kind: 'rooms', memberIds: ['pond-club'], collapsed: false },
 ] satisfies (Group & { memberIds: ConversationId[] })[];
 
-type Seed = [direction: 'in' | 'out', secondsAgo: number, body: string, sender?: string];
+type Seed = [direction: 'in' | 'out', secondsAgo: number, body: string, extra?: Partial<Pick<Message, 'sender' | 'status' | 'reactions'>>];
 
 const SEEDS: Partial<Record<ConversationId, Seed[]>> = {
   lena: [
     ['in', 1580, 'Meeting at the pond at six. Are you in? 🦆'],
-    ['out', 1488, "Sounds good! I'll bring coffee ☕️"],
+    ['out', 1488, "Sounds good! I'll bring coffee ☕️", { reactions: [{ emoji: '❤️', people: ['lena'] }] }],
     ['in', 1452, 'Perfect. Jonas is bringing snacks.'],
     ['out', 1375, 'See you there!'],
   ],
@@ -72,12 +72,24 @@ const SEEDS: Partial<Record<ConversationId, Seed[]>> = {
     ['in', 5400, 'Spotting you at the pond later? 🏋️'],
     ['out', 5300, 'Only if you carry the snacks.'],
   ],
-  priya: [['out', 3600, 'Ping me when you surface 🙂']],
+  noah: [['out', 7500, 'Pond at six tonight. Are you in?', { status: 'sent' }]],
+  priya: [['out', 3600, 'Ping me when you surface 🙂', { status: 'delivered' }]],
   marco: [['in', 2400, 'Your PR looks great. One nit about duck typing 🦆']],
   'pond-club': [
-    ['in', 900, "Who's bringing bread?", 'Amara'],
-    ['in', 840, 'Not bread! Peas are better for ducks 🫛', 'Kai'],
-    ['in', 780, 'Oats work too.', 'Mateo'],
+    ['in', 900, "Who's bringing bread?", { sender: 'Amara' }],
+    ['in', 840, 'Not bread! Peas are better for ducks 🫛', { sender: 'Kai' }],
+    [
+      'in',
+      780,
+      'Blanket spot tonight? 🌳 willow or 🪨 rocks',
+      {
+        sender: 'Kai',
+        reactions: [
+          { emoji: '🌳', people: ['Amara'] },
+          { emoji: '🪨', people: ['Mateo'] },
+        ],
+      },
+    ],
   ],
 };
 
@@ -99,15 +111,18 @@ export function newMessageId(): string {
 }
 
 function seedMessages(id: ConversationId, now: number): Message[] {
-  return (SEEDS[id] ?? []).map(([direction, secondsAgo, body, sender]) => ({
+  return (SEEDS[id] ?? []).map(([direction, secondsAgo, body, extra]) => ({
     id: `${id}-${secondsAgo}`,
     direction,
-    sender: direction === 'out' ? 'me' : (sender ?? id),
+    sender: direction === 'out' ? 'me' : id,
     body,
     time: now - secondsAgo * 1000,
     status: direction === 'out' ? 'read' : 'sent',
     edited: false,
     action: false,
+    reactions: [],
+    quote: null,
+    ...extra,
   }));
 }
 
@@ -135,6 +150,9 @@ export function initialState(now = Date.now(), format: HeroState['format'] = { l
     openMenu: null,
     overflowTabs: [],
     contextMenu: null,
+    popover: null,
+    tappedMessageId: null,
+    emojiUses: {},
     hint: null,
     duckMode: false,
     splash: 0,

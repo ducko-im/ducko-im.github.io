@@ -5,7 +5,7 @@ import type { Message } from './types';
 const BASE = Date.UTC(2026, 9, 10, 23, 58, 0);
 
 function message(id: string, secondsAfterBase: number, direction: Message['direction'] = 'in', sender = 'lena'): Message {
-  return { id, direction, sender, body: id, time: BASE + secondsAfterBase * 1000, status: 'sent', edited: false, action: false };
+  return { id, direction, sender, body: id, time: BASE + secondsAfterBase * 1000, status: 'sent', edited: false, action: false, reactions: [], quote: null };
 }
 
 function firsts(messages: Message[]): boolean[] {

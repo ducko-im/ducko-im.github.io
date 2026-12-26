@@ -3,7 +3,8 @@ import { initialState } from './data';
 import { createEngine } from './engine';
 import { createIntro, introState } from './intro';
 import { morph } from './morph';
-import { type BubblePoint, layerScale, placeContextMenu, pointInBubble } from './placement';
+import { type BubblePoint, layerScale, placeContextMenu, placePopover, pointInBubble } from './placement';
+import { isListingAt, isPickingAt } from './reactions';
 import { createAmbient } from './scheduler';
 import { createStore } from './store';
 import { TAB_BAR_INSET } from './tabs';
@@ -13,6 +14,7 @@ import type { HeroState, HeroWindow } from './types';
 import { renderChatHeader, renderContextMenu, renderTabs, renderTimeline } from './view/chat';
 import { renderTitlebar } from './view/chrome';
 import { SELECTABLE_PRESENCES, contactsWindowHeight, renderContactsList, renderStatusHeader, renderStatusMenu } from './view/contacts';
+import { renderPopover, renderReplyBar } from './view/reactions';
 import { activeConversation, composerView, totalUnread } from './view/shared';
 import { tw } from './view/tw';
 
@@ -24,17 +26,29 @@ const REGIONS: [name: string, render: (state: HeroState) => string][] = [
   ['chat-titlebar', (s) => renderTitlebar(s, 'chat')],
   ['chat-header', renderChatHeader],
   ['timeline', renderTimeline],
+  ['reply-bar', renderReplyBar],
   ['tabs', renderTabs],
   ['context-menu', renderContextMenu],
+  ['popover', renderPopover],
 ];
 
 const LONG_PRESS_MS = 500;
 
 const EDITOR = '[data-edit-input]';
 
+/** Controls that close what they opened on a second click. The click handler must not close it for them first, or they would open it again. */
+const TOGGLES = ['status-menu', 'overflow-menu', 'open-picker', 'bar-menu', 'list-reactions'];
+
 /** AppKit's `animationResizeTime`: 0.2 s per 150 pt, the duration Ducko gives the Contacts window's resize and the rows sliding with it. */
 function resizeTime(delta: number): number {
   return (0.2 * Math.abs(delta)) / 150;
+}
+
+/** What tells a control apart from the others in its region. */
+interface ControlData {
+  action?: string;
+  id?: string;
+  emoji?: string;
 }
 
 interface HintPlacement {
@@ -91,6 +105,12 @@ export function startHero(hero: HTMLElement) {
   // Whether the last click or tab drag was in a window, so the windows have the keyboard rather than the rest of the page.
   let windowsHaveKeyboard = false;
   let menuPoint: BubblePoint | undefined;
+  // The middle of the top of "+N" as it opened the list of all reactions.
+  let listPoint: BubblePoint | undefined;
+  // The control in the transcript that opened a menu or popover from the keyboard. `paint` gives it the focus back as that closes.
+  let keyboardOpener: ControlData | null = null;
+  // Whether the newest message was in view as the transcript last scrolled.
+  let showsNewest = true;
   // The chat window's text field that last had the keyboard: the input, or an edited bubble's editor.
   let chatField: HTMLTextAreaElement = input;
 
@@ -187,19 +207,27 @@ export function startHero(hero: HTMLElement) {
     }
   }
 
-  function focusControl(region: HTMLElement, action: string, id?: string) {
-    const selector = `[data-action="${CSS.escape(action)}"]${id ? `[data-id="${CSS.escape(id)}"]` : ''}`;
+  function focusControl(region: HTMLElement, { action, id, emoji }: ControlData) {
+    if (!action) return;
+    const selector = `[data-action="${CSS.escape(action)}"]${id ? `[data-id="${CSS.escape(id)}"]` : ''}${emoji ? `[data-emoji="${CSS.escape(emoji)}"]` : ''}`;
     region.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true });
   }
 
   // A focused control keeps its focus across a repaint, so a keyboard user stays on the row they selected.
   function replaceKeepingFocus(region: HTMLElement, html: string) {
-    const focused = region.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset : {};
+    const focused: ControlData = region.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset : {};
     region.innerHTML = html;
-    if (focused.action) focusControl(region, focused.action, focused.id);
+    focusControl(region, focused);
   }
 
-  const placeMenu = () => placeContextMenu(regions.get('context-menu')!, menuPoint);
+  function placeMenus() {
+    placeContextMenu(regions.get('context-menu')!, menuPoint);
+    placePopover(regions.get('popover')!, listPoint);
+  }
+
+  const isOpenAtMessage = (state: HeroState | null) => !!state && (state.contextMenu !== null || state.popover !== null);
+
+  const newestMessageId = (state: HeroState) => activeConversation(state)?.messages.at(-1)?.id;
 
   const editOf = (state: HeroState) => activeConversation(state)?.edit ?? null;
 
@@ -226,6 +254,8 @@ export function startHero(hero: HTMLElement) {
 
   function paint(state: HeroState, previous: HeroState | null) {
     const slides = previous ? measureSlides(state, previous) : [];
+    const closesAtMessage = isOpenAtMessage(previous) && !isOpenAtMessage(state);
+    const focusWasInside = ['context-menu', 'popover'].some((name) => regions.get(name)!.contains(document.activeElement));
     for (const [name, render] of REGIONS) {
       const html = render(state);
       if (painted.get(name) === html) continue;
@@ -233,11 +263,11 @@ export function startHero(hero: HTMLElement) {
       painted.set(name, html);
       if (name === 'timeline') {
         // Patched in place, so a text selection in a message that stays the same survives the repaint. The patch resets
-        // each bubble's classes, so the pressed bubble is marked again. Only new content brings the newest message back
-        // into view, so a change of key window, or opening, typing in or closing an edit, leaves the transcript where it is.
-        const changed = morph(region, html, 'data-message-id');
-        const editChanged = previous?.activeConversationId === state.activeConversationId && editOf(previous) !== editOf(state);
-        if (changed && !editChanged) region.scrollTop = 0;
+        // each bubble's classes, so the pressed bubble is marked again. Only a new message or another conversation brings
+        // the newest message into view, so a change of key window, an edit or a reaction leaves the transcript where it is.
+        morph(region, html, 'data-message-id');
+        const sameChat = previous?.activeConversationId === state.activeConversationId;
+        if (!sameChat || newestMessageId(previous!) !== newestMessageId(state)) region.scrollTop = 0;
         markSelectable();
       } else if (name === 'tabs') {
         tabStrip.keepPlace(state.activeConversationId, () => replaceKeepingFocus(region, html));
@@ -245,9 +275,13 @@ export function startHero(hero: HTMLElement) {
         replaceKeepingFocus(region, html);
       }
     }
+    if (closesAtMessage) {
+      if (focusWasInside && keyboardOpener) focusControl(timeline, keyboardOpener);
+      keyboardOpener = null;
+    }
     fitContacts(state, previous);
     slideGroups(slides);
-    placeMenu();
+    placeMenus();
     conversationView.hidden = state.activeConversationId === null;
     emptyView.hidden = state.activeConversationId !== null;
     deck.dataset.front = state.frontWindow;
@@ -267,6 +301,7 @@ export function startHero(hero: HTMLElement) {
     ambient.setPaused('offline', state.ownPresence === 'offline');
     ambient.setPaused('draft', composerView(state).canSend);
     ambient.setPaused('edit', editOf(state) !== null);
+    ambient.setPaused('popover', state.popover !== null);
   }
 
   /** Not with a touch screen, where focus would raise the on-screen keyboard. */
@@ -351,6 +386,21 @@ export function startHero(hero: HTMLElement) {
     focusComposer();
   }
 
+  /** Focuses the first control of the menu or popover just opened. */
+  function focusFirstItem() {
+    for (const name of ['context-menu', 'popover']) regions.get(name)!.querySelector('button')?.focus({ preventScroll: true });
+  }
+
+  /** Opens a menu or popover at a message, or closes it when it `isOpen`, as a second click on what opened it does. */
+  function toggleAtMessage(isOpen: boolean, open: () => void, opener: HTMLElement, event: MouseEvent) {
+    if (isOpen) return engine.closeMenus();
+    const fromKeyboard = event.detail === 0;
+    // An item of a menu that goes on to a popover leaves the button that opened the menu as the opener.
+    if (timeline.contains(opener)) keyboardOpener = fromKeyboard ? { ...opener.dataset } : null;
+    open();
+    if (fromKeyboard) focusFirstItem();
+  }
+
   function handleAction(target: HTMLElement, event: MouseEvent) {
     const { action, id = '' } = target.dataset;
     const state = store.getState();
@@ -375,6 +425,32 @@ export function startHero(hero: HTMLElement) {
         return engine.closeTab(id);
       case 'close-chat-window':
         return engine.closeChatWindow();
+      case 'open-picker':
+        return toggleAtMessage(isPickingAt(state, id), () => engine.openPicker(id), target, event);
+      case 'bar-menu':
+        menuPoint = undefined;
+        return toggleAtMessage(state.contextMenu?.messageId === id, () => engine.openContextMenu(id, { fromBar: true }), target, event);
+      case 'list-reactions': {
+        const { left, width, top } = target.getBoundingClientRect();
+        listPoint = pointInBubble(regions.get('popover')!, timeline.querySelector<HTMLElement>(`[data-bubble][data-id="${id}"]`)!, left + width / 2, top);
+        return toggleAtMessage(isListingAt(state, id), () => engine.listReactions(id), target, event);
+      }
+      case 'more-emoji':
+        engine.openEmojiPanel(id);
+        if (event.detail === 0) focusFirstItem();
+        return;
+      case 'pick-emoji':
+        engine.closeMenus();
+        return engine.toggleReaction(id, target.dataset.emoji!);
+      case 'toggle-reaction':
+        return engine.toggleReaction(id, target.dataset.emoji!);
+      case 'start-reply':
+        engine.startReply(id);
+        chatField = input;
+        return event.detail === 0 ? input.focus({ preventScroll: true }) : focusComposer();
+      case 'cancel-reply':
+        engine.cancelReply();
+        return focusComposer();
       case 'start-edit':
         if (engine.startEdit(id)) focusEditor();
         return;
@@ -414,7 +490,15 @@ export function startHero(hero: HTMLElement) {
       return animate(target, 'wiggle');
     }
     const action = target?.dataset.action;
-    if (!target?.closest('[role="menu"]') && action !== 'status-menu' && action !== 'overflow-menu') engine.closeMenus();
+    const inTranscript = event.target instanceof Node && timeline.contains(event.target);
+    const inMenu = (event.target as HTMLElement).closest('[role="menu"], [data-popover]');
+    if (!inMenu && !(action && TOGGLES.includes(action))) engine.closeMenus();
+    // A touch screen has no pointer to follow, so a tap on a message shows its bar and the next tap hides it.
+    if (!target && !inMenu) {
+      const tapped = lastPointerType === 'touch' && inTranscript ? (event.target as HTMLElement).closest<HTMLElement>('[data-message-id]') : null;
+      const id = tapped?.dataset.messageId ?? null;
+      engine.tapMessage(id === store.getState().tappedMessageId ? null : id);
+    }
     if (hint) showHint(hint);
     else if (target) handleAction(target, event);
     if (restoresCaret) restoreChatField();
@@ -429,11 +513,12 @@ export function startHero(hero: HTMLElement) {
 
   function openContextMenu(bubble: HTMLElement, clientX: number, clientY: number) {
     menuPoint = pointInBubble(regions.get('context-menu')!, bubble, clientX, clientY);
+    keyboardOpener = null;
     engine.openContextMenu(bubble.dataset.id!);
   }
 
   deck.addEventListener('contextmenu', (event) => {
-    const bubble = (event.target as HTMLElement).closest<HTMLElement>('[data-own-bubble]');
+    const bubble = (event.target as HTMLElement).closest<HTMLElement>('[data-bubble]');
     if (!bubble) return;
     event.preventDefault();
     openContextMenu(bubble, event.clientX, event.clientY);
@@ -470,7 +555,7 @@ export function startHero(hero: HTMLElement) {
     lastPointerType = event.pointerType;
     const bubble = (event.target as HTMLElement).closest<HTMLElement>('[data-bubble]');
     if (event.pointerType === 'touch') {
-      if (bubble?.hasAttribute('data-own-bubble')) longPress = setTimeout(() => openContextMenu(bubble, event.clientX, event.clientY), LONG_PRESS_MS);
+      if (bubble) longPress = setTimeout(() => openContextMenu(bubble, event.clientX, event.clientY), LONG_PRESS_MS);
       return;
     }
     // A selection a press outside the transcript kept stays drawn: its bubble stays selectable.
@@ -500,6 +585,9 @@ export function startHero(hero: HTMLElement) {
   }
 
   input.addEventListener('keydown', (event) => {
+    // As in Ducko, Escape in the composer drops the reply, once nothing is open that it closes first.
+    const { openMenu, contextMenu, popover } = store.getState();
+    if (event.key === 'Escape' && !event.isComposing && !openMenu && !contextMenu && !popover) return engine.cancelReply();
     // As in Ducko, ↑ in an empty composer edits the newest message when it is the visitor's own.
     if (event.key === 'ArrowUp' && !event.shiftKey && !event.altKey && !event.metaKey && !event.ctrlKey && engine.editLastMessage()) {
       event.preventDefault();
@@ -513,6 +601,32 @@ export function startHero(hero: HTMLElement) {
   timeline.addEventListener('input', (event) => {
     const editor = editorOf(event);
     if (editor) engine.setEditText(editor.value);
+  });
+
+  function moveFocus(event: KeyboardEvent, controls: HTMLElement[], step: number) {
+    const next = controls[controls.indexOf(document.activeElement as HTMLElement) + step];
+    event.preventDefault();
+    next?.focus({ preventScroll: true });
+    if (next && timeline.contains(next)) revealInTimeline(next);
+  }
+
+  // The arrow keys move through the controls of a bar, menu or popover. Up and down go to the same button at the next
+  // message from a bar, and to the next row in a popover's grid of emoji.
+  hero.addEventListener('keydown', (event) => {
+    const focused = event.target as HTMLElement;
+    const step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[event.key];
+    if (step === undefined) return;
+    const isVertical = event.key === 'ArrowUp' || event.key === 'ArrowDown';
+    const bar = focused.closest<HTMLElement>('[data-bar]');
+    const menu = focused.closest<HTMLElement>('[data-region="context-menu"], [data-popover]');
+    if (bar && isVertical) {
+      moveFocus(event, [...timeline.querySelectorAll<HTMLElement>(`[data-bar] [data-action="${focused.dataset.action}"]`)], step);
+    } else if (bar) {
+      moveFocus(event, [...bar.querySelectorAll('button')], step);
+    } else if (menu) {
+      const columns = isVertical ? getComputedStyle(focused.parentElement!).gridTemplateColumns.split(' ').length : 1;
+      moveFocus(event, [...menu.querySelectorAll('button')], step * columns);
+    }
   });
 
   timeline.addEventListener('keydown', (event) => {
@@ -540,7 +654,7 @@ export function startHero(hero: HTMLElement) {
     if (arrow) {
       engine.selectAdjacentRow(event.key === 'ArrowDown' ? 1 : -1);
       const selected = store.getState().selectedRowId;
-      if (onRow && selected) focusControl(regions.get('contacts-list')!, 'select-row', selected);
+      if (onRow && selected) focusControl(regions.get('contacts-list')!, { action: 'select-row', id: selected });
     } else if (event.key === 'Enter' && !onRow && selectedRowId) {
       openChat(selectedRowId);
     } else {
@@ -565,12 +679,16 @@ export function startHero(hero: HTMLElement) {
     intro?.start();
   }).observe(deck);
 
-  // A multi-line draft or a narrower window resizes the timeline; keep its newest message in view and the context menu on its bubble.
+  // The reply bar, a multi-line draft or a narrower window resizes the timeline. Its newest message stays in view, unless
+  // the visitor scrolled up, and what is open at a message stays there.
   new ResizeObserver(() => {
-    timeline.scrollTop = 0;
-    placeMenu();
+    if (showsNewest) timeline.scrollTop = 0;
+    placeMenus();
   }).observe(timeline);
-  timeline.addEventListener('scroll', () => placeMenu());
+  timeline.addEventListener('scroll', () => {
+    showsNewest = timeline.scrollTop > -1;
+    placeMenus();
+  });
 
   const tabs = regions.get('tabs')!;
   // A closed chat window has no tab bar to measure.

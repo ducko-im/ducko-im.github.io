@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FIXTURE_NOW, initialState } from './data';
 import { createEngine } from './engine';
-import { EGG_LINES, PERSONAS } from './script';
+import { EGG_LINES, PERSONAS, type Question, SEEDED_QUESTIONS, TAKEN_BACK_LINE, VOTE } from './script';
 import { createStore } from './store';
 import { createTimers } from './timers';
+import type { HeroState } from './types';
 
 function setup() {
   const store = createStore(initialState(FIXTURE_NOW));
@@ -158,6 +159,211 @@ describe('send', () => {
     const { engine, state } = setup();
     engine.send('lena', '  \n ');
     expect(state().conversations.lena.messages).toHaveLength(4);
+  });
+});
+
+describe('reactions', () => {
+  function reactionsOn(state: HeroState, id: string, messageId: string) {
+    return state.conversations[id].messages.find((m) => m.id === messageId)!.reactions;
+  }
+
+  it('come from the contact once they read the message, before the reply', () => {
+    const { engine, last } = setup();
+    engine.send('lena', "I'll bring cake");
+    vi.advanceTimersByTime(1500);
+    expect(last('lena').reactions).toEqual([]);
+    vi.advanceTimersByTime(400);
+    expect(last('lena')).toMatchObject({ direction: 'out', reactions: [{ emoji: '❤️', people: ['lena'] }] });
+    vi.runAllTimers();
+    expect(last('lena').body).toBe("Cake?! You're the best 🙌");
+  });
+
+  it('can be the whole answer, which leaves nothing pending', () => {
+    const { engine, state, last } = setup();
+    engine.send('lena', 'haha');
+    vi.runAllTimers();
+    expect(last('lena')).toMatchObject({ body: 'haha', reactions: [{ emoji: '😂', people: ['lena'] }] });
+    expect(state().conversations.lena).toMatchObject({ pendingReply: null, typing: false });
+  });
+
+  it('pile up in a room, and a contact’s next one takes the last one’s place', () => {
+    const { engine, state } = setup();
+    engine.openChat('pond-club');
+    engine.send('pond-club', "I'll bring cake");
+    engine.openChat('marco');
+    engine.send('marco', 'did you review it?');
+    vi.advanceTimersByTime(2000);
+    const sent = (id: string) => state().conversations[id].messages.findLast((m) => m.direction === 'out')!;
+    expect(sent('marco').reactions).toEqual([{ emoji: '👀', people: ['marco'] }]);
+    vi.runAllTimers();
+    expect(sent('marco').reactions).toEqual([{ emoji: '✅', people: ['marco'] }]);
+    expect(sent('pond-club').reactions).toEqual([{ emoji: '🎉', people: ['Amara', 'Kai', 'Mateo'] }]);
+  });
+
+  it('come from the others in a room to what one of them says', () => {
+    const { engine, last } = setup();
+    engine.tell('pond-club');
+    vi.runAllTimers();
+    expect(last('pond-club').reactions).toEqual([{ emoji: '😂', people: ['Mateo'] }]);
+  });
+
+  it.each([
+    ['noah', '🙈'],
+    ['priya', '✅'],
+  ])('come from %s, back online, to the message that waited for them', (id, emoji) => {
+    const { engine, state } = setup();
+    engine.updateContact(id, { presence: 'available', status: null });
+    vi.runAllTimers();
+    expect(state().conversations[id].messages).toMatchObject([{ status: 'read', reactions: [{ emoji, people: [id] }] }]);
+  });
+
+  it('by the visitor toggle, count nothing unread, and get an answer once they have settled', () => {
+    const { engine, state, last } = setup();
+    engine.toggleReaction('lena-1580', '❤️');
+    expect(reactionsOn(state(), 'lena', 'lena-1580')).toEqual([{ emoji: '❤️', people: ['me'] }]);
+    vi.runAllTimers();
+    expect(reactionsOn(state(), 'lena', 'lena-1580')).toEqual([{ emoji: '❤️', people: ['me', 'lena'] }]);
+    expect(last('lena').body).toBe(SEEDED_QUESTIONS['lena-1580'].yes);
+    engine.toggleReaction('lena-1580', '❤️');
+    vi.runAllTimers();
+    expect(reactionsOn(state(), 'lena', 'lena-1580')).toEqual([{ emoji: '❤️', people: ['lena'] }]);
+    expect(last('lena').body).toBe(TAKEN_BACK_LINE);
+  });
+
+  it('wait with their answer until the conversation has replied to a message', () => {
+    const { engine, state } = setup();
+    engine.send('lena', 'what time?');
+    engine.toggleReaction('lena-1580', '👍');
+    vi.runAllTimers();
+    const said = state()
+      .conversations.lena.messages.slice(-2)
+      .map((m) => m.body);
+    expect(said).toEqual([PERSONAS.lena.lines.when![0], SEEDED_QUESTIONS['lena-1580'].yes]);
+  });
+
+  it('decide the vote', () => {
+    const { engine, last } = setup();
+    engine.openChat(VOTE.room);
+    engine.toggleReaction(VOTE.messageId, '🌳');
+    vi.runAllTimers();
+    expect(last(VOTE.room)).toMatchObject({ sender: VOTE.host, body: VOTE.spots['🌳'].result[1] });
+  });
+
+  it.each([['The willow please'], ['Willow, thanks!'], ['haha the willow']])('come beside the count of a vote typed as "%s"', (text) => {
+    const { engine, last } = setup();
+    engine.openChat(VOTE.room);
+    engine.send(VOTE.room, text);
+    vi.runAllTimers();
+    expect(last(VOTE.room).body).toBe(VOTE.spots['🌳'].result[1]);
+  });
+
+  it.each<[string, (engine: ReturnType<typeof setup>['engine']) => void]>([
+    ['the tab was closed', (engine) => engine.closeTab(VOTE.room)],
+    [
+      'the visitor went offline',
+      (engine) => {
+        engine.setPresence('offline');
+        engine.setPresence('available');
+      },
+    ],
+    ['the visitor reacted to another message', (engine) => engine.toggleReaction('pond-club-840', '👍')],
+    ['the host settles the vote', (engine) => engine.settleVote()],
+  ])('count as a vote even when %s before the answer is due', (_, interrupt) => {
+    const { engine, state, last } = setup();
+    engine.openChat(VOTE.room);
+    engine.toggleReaction(VOTE.messageId, '🌳');
+    interrupt(engine);
+    vi.runAllTimers();
+    engine.settleVote();
+    vi.runAllTimers();
+    expect(last(VOTE.room).body).toBe(VOTE.spots['🌳'].result[1]);
+    expect(reactionsOn(state(), VOTE.room, VOTE.messageId)).toEqual([
+      { emoji: '🌳', people: ['Amara', 'me'] },
+      { emoji: '🪨', people: ['Mateo'] },
+    ]);
+  });
+
+  it('say nothing about an off-ballot emoji taken back at once', () => {
+    const { engine, last } = setup();
+    engine.openChat(VOTE.room);
+    engine.toggleReaction(VOTE.messageId, '👍');
+    engine.toggleReaction(VOTE.messageId, '👍');
+    vi.runAllTimers();
+    expect(last(VOTE.room).id).toBe(VOTE.messageId);
+  });
+
+  it('make it rain ducks with a duck, and rank the picker’s six', () => {
+    const { engine, state } = setup();
+    engine.toggleReaction('lena-1580', '🦆');
+    engine.toggleReaction('lena-1452', '🦆');
+    expect(state().splash).toBe(2);
+    engine.openPicker('lena-1452');
+    expect(state().popover).toMatchObject({ kind: 'picker', messageId: 'lena-1452', emojis: expect.arrayContaining(['🦆']) });
+  });
+
+  it('do nothing while offline, and get no answer from someone who signed off', () => {
+    const { engine, state, last } = setup();
+    engine.setPresence('offline');
+    engine.toggleReaction('lena-1580', '❤️');
+    expect(reactionsOn(state(), 'lena', 'lena-1580')).toEqual([]);
+    engine.setPresence('available');
+    engine.send('lena', 'bye!');
+    vi.runAllTimers();
+    engine.toggleReaction('lena-1580', '❤️');
+    vi.runAllTimers();
+    expect(reactionsOn(state(), 'lena', 'lena-1580')).toEqual([{ emoji: '❤️', people: ['me'] }]);
+    expect(last('lena').body).toBe(PERSONAS.lena.signOff);
+  });
+
+  it('keep an emoji nobody has anymore in the open list, and take in a new one', () => {
+    const { engine, state } = setup();
+    engine.toggleReaction('lena-1580', '😮');
+    engine.listReactions('lena-1580');
+    engine.toggleReaction('lena-1580', '😮');
+    engine.toggleReaction('lena-1580', '🎉');
+    expect(state().popover).toMatchObject({ kind: 'reactions', emojis: ['😮', '🎉'] });
+    expect(reactionsOn(state(), 'lena', 'lena-1580')).toEqual([{ emoji: '🎉', people: ['me'] }]);
+  });
+});
+
+describe('replies', () => {
+  it('quote the message the visitor answers, and keep to its question', () => {
+    const { engine, state, last } = setup();
+    engine.tell('lena');
+    vi.runAllTimers();
+    const asked = last('lena');
+    engine.tell('lena');
+    vi.runAllTimers();
+    engine.startReply(asked.id);
+    engine.send('lena', 'yes');
+    expect(last('lena').quote).toEqual({ messageId: asked.id, sender: 'lena', body: asked.body });
+    expect(state().conversations.lena.replyingTo).toBeNull();
+    vi.runAllTimers();
+    expect(last('lena').body).toBe((PERSONAS.lena.beats[0] as Question).yes);
+  });
+
+  it('come with a quote from the cast once other messages stand in between', () => {
+    const { engine, last } = setup();
+    engine.send('lena', 'what time?');
+    const question = last('lena');
+    vi.advanceTimersByTime(2100);
+    engine.receive('lena', { sender: 'lena', body: 'by the way' });
+    vi.runAllTimers();
+    expect(last('lena').quote).toEqual({ messageId: question.id, sender: 'me', body: 'what time?' });
+    engine.send('lena', 'where?');
+    vi.runAllTimers();
+    expect(last('lena').quote).toBeNull();
+  });
+
+  it('belong to their own conversation and can be cancelled', () => {
+    const { engine, state } = setup();
+    engine.startReply('lena-1580');
+    engine.activateTab('marco');
+    engine.cancelReply();
+    expect(state().conversations.lena.replyingTo).toBe('lena-1580');
+    engine.activateTab('lena');
+    engine.cancelReply();
+    expect(state().conversations.lena.replyingTo).toBeNull();
   });
 });
 

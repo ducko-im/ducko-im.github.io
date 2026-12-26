@@ -8,6 +8,7 @@ import { renderContactsWindow } from './view/contacts';
 let intersect: (isIntersecting: boolean) => void;
 const resizeCallbacks = new Map<Element, () => void>();
 const jonas = '[data-action="select-row"][data-id="jonas"]';
+const ownBubble = '[data-bubble][data-id="lena-1488"]';
 
 function mount({ reducedMotion = false, finePointer = false } = {}) {
   vi.stubGlobal('matchMedia', (query: string) => ({
@@ -198,7 +199,7 @@ describe('clicks', () => {
   // The chat window is drawn at half size: 250 px on screen for its 500 px layout.
   it('opens the context menu at the pointer in the window’s unscaled coordinates and keeps it on that spot of its bubble', () => {
     const { $, resize } = mount({ reducedMotion: true });
-    const bubble = $('[data-own-bubble]');
+    const bubble = $(ownBubble);
     layout($('[data-region="context-menu"]'), { left: 100, top: 50, width: 250, height: 225 }, 500);
     layout(bubble, { left: 300, top: 150, width: 40, height: 20 });
     bubble.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 310, clientY: 155 }));
@@ -583,12 +584,17 @@ describe('the composer', () => {
     expect(send.disabled).toBe(true);
   });
 
-  it('keeps the newest message in view when the timeline resizes', () => {
+  it('keeps the newest message in view when the timeline resizes, and a visitor who scrolled up where they are', () => {
     const { $, resize } = mount({ reducedMotion: true });
     const timeline = $('[data-region="timeline"]');
-    timeline.scrollTop = -300;
+    // Moved by the resize itself, whose scroll event comes only after the observer.
+    timeline.scrollTop = -20;
     resize(timeline);
     expect(timeline.scrollTop).toBe(0);
+    timeline.scrollTop = -300;
+    timeline.dispatchEvent(new Event('scroll'));
+    resize(timeline);
+    expect(timeline.scrollTop).toBe(-300);
   });
 
   it('keeps the newest message in view when one is sent', () => {
@@ -674,7 +680,7 @@ describe('editing a message', () => {
   const editor = () => document.querySelector<HTMLTextAreaElement>('[data-edit-input]');
 
   function startEdit($: ReturnType<typeof mount>['$']) {
-    $('[data-own-bubble]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    $(ownBubble).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
     click($('[data-action="start-edit"]'));
   }
 
@@ -689,7 +695,7 @@ describe('editing a message', () => {
 
   it('saves on Return and gives the composer the keyboard back', () => {
     const { $, input } = mount({ reducedMotion: true, finePointer: true });
-    const ownId = $('[data-own-bubble]').dataset.id!;
+    const ownId = $(ownBubble).dataset.id!;
     startEdit($);
     type(editor()!, 'See you at six!');
     press(editor()!, 'Enter');
@@ -700,7 +706,7 @@ describe('editing a message', () => {
 
   it('cancels on Escape and with ✕, keeping the message as it was', () => {
     const { $, input } = mount({ reducedMotion: true, finePointer: true });
-    const ownId = $('[data-own-bubble]').dataset.id!;
+    const ownId = $(ownBubble).dataset.id!;
     const body = $(`[data-bubble][data-id="${ownId}"] [data-body]`).textContent;
     startEdit($);
     type(editor()!, 'changed');
@@ -742,6 +748,189 @@ describe('editing a message', () => {
     timeline.scrollTop = -50;
     click($('[data-action="activate-tab"][data-id="lena"]'));
     expect(timeline.scrollTop).toBe(0);
+  });
+});
+
+describe('reacting and replying', () => {
+  const at = (messageId: string, action: string) => `[data-message-id="${messageId}"] [data-action="${action}"]`;
+  const popover = () => document.querySelector<HTMLElement>('[data-popover]');
+  const chips = ($: ReturnType<typeof mount>['$'], messageId: string) =>
+    [...$(`[data-message-id="${messageId}"]`).querySelectorAll('[data-action="toggle-reaction"]')].map((chip) => chip.textContent);
+
+  /** A click as the keyboard makes one, on a control that has the focus. */
+  function pressControl(control: HTMLElement) {
+    control.focus();
+    click(control, { detail: 0 });
+  }
+
+  it('adds an emoji from the picker, closes it, and takes the emoji back on its chip', () => {
+    const { $ } = mount({ reducedMotion: true });
+    click($(at('lena-1580', 'open-picker')));
+    expect(popover()!.dataset.popover).toBe('picker');
+    click($('[data-action="pick-emoji"][data-emoji="😂"]'));
+    expect(popover()).toBeNull();
+    expect(chips($, 'lena-1580')).toEqual(['😂']);
+    click($(at('lena-1580', 'toggle-reaction')));
+    expect(chips($, 'lena-1580')).toEqual([]);
+  });
+
+  it('closes the picker on a second click on React, a click elsewhere and Escape', () => {
+    const { $ } = mount({ reducedMotion: true });
+    const react = () => click($(at('lena-1580', 'open-picker')));
+    react();
+    react();
+    expect(popover()).toBeNull();
+    react();
+    click($('[data-region="chat-header"]'));
+    expect(popover()).toBeNull();
+    react();
+    press($('[data-popover]'), 'Escape');
+    expect(popover()).toBeNull();
+  });
+
+  it('goes on to the emoji panel, and rains ducks for a duck', () => {
+    const { $ } = mount();
+    intersect(true);
+    vi.advanceTimersByTime(10_000);
+    click($(at('lena-1580', 'open-picker')));
+    click($('[data-action="more-emoji"]'));
+    expect(popover()!.dataset.popover).toBe('panel');
+    click($('[data-action="pick-emoji"][data-emoji="🦆"]'));
+    expect(chips($, 'lena-1580')).toEqual(['🦆']);
+    expect(document.querySelectorAll('.emoji-drop').length).toBeGreaterThan(0);
+  });
+
+  it('keeps the list of all reactions open through its clicks', () => {
+    const { $ } = mount({ reducedMotion: true });
+    for (const emoji of ['👍', '❤️', '😂', '😮', '😢', '🎉']) {
+      click($(at('lena-1580', 'open-picker')));
+      click($(`[data-action="pick-emoji"][data-emoji="${emoji}"]`));
+    }
+    expect($(at('lena-1580', 'list-reactions')).textContent).toBe('+1');
+    click($(at('lena-1580', 'list-reactions')));
+    const listed = () => popover()!.querySelectorAll('[data-action="toggle-reaction"]');
+    click(listed()[0] as HTMLElement);
+    click(listed()[1] as HTMLElement);
+    expect(listed()).toHaveLength(6);
+    expect(listed()[0].getAttribute('aria-pressed')).toBe('false');
+    expect(chips($, 'lena-1580')).toEqual(['😂', '😮', '😢', '🎉']);
+  });
+
+  it('leaves the transcript where the visitor scrolled it when a reaction comes or goes', () => {
+    const { $ } = mount({ reducedMotion: true });
+    const timeline = $('[data-region="timeline"]');
+    timeline.scrollTop = -50;
+    click($(at('lena-1488', 'toggle-reaction')));
+    expect(chips($, 'lena-1488')).toEqual(['❤️2']);
+    expect(timeline.scrollTop).toBe(-50);
+  });
+
+  it('shows a message’s bar on a tap, hides it on the next, and does neither for a mouse', () => {
+    const { $ } = mount({ reducedMotion: true });
+    const bubble = () => $('[data-bubble][data-id="lena-1580"]');
+    const barShows = () => !$('[data-message-id="lena-1580"] [data-bar]').classList.contains('opacity-0');
+    click(bubble());
+    expect(barShows()).toBe(false);
+    pointerDown(bubble(), 'touch');
+    click(bubble());
+    expect(barShows()).toBe(true);
+    click(bubble());
+    expect(barShows()).toBe(false);
+  });
+
+  it('opens the picker from the menu, which has Edit and Retract only for the visitor’s own messages', () => {
+    const { $ } = mount({ reducedMotion: true });
+    const items = () => [...document.querySelectorAll('[aria-label="Message"] [role="menuitem"]')].map((item) => item.textContent);
+    $('[data-bubble][data-id="lena-1580"]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    expect(items()).toEqual(['Copy', 'Reply', 'React…']);
+    click($('[role="menu"] [data-action="open-picker"]'));
+    expect(items()).toEqual([]);
+    expect(popover()!.dataset.anchor).toBe('lena-1580');
+    click($(at('lena-1488', 'bar-menu')));
+    expect(popover()).toBeNull();
+    expect(items()).toEqual(['Copy', 'Edit', 'Retract']);
+  });
+
+  it('takes the keyboard into the picker and back to React, and from bar to bar', () => {
+    const { $ } = mount({ reducedMotion: true, finePointer: true });
+    const react = $(at('lena-1375', 'open-picker'));
+    pressControl(react);
+    const first = document.activeElement as HTMLElement;
+    expect(first.dataset).toMatchObject({ action: 'pick-emoji', id: 'lena-1375', emoji: '👍' });
+    press(first, 'ArrowRight');
+    expect((document.activeElement as HTMLElement).dataset.emoji).toBe('❤️');
+    pressControl(document.activeElement as HTMLElement);
+    expect(chips($, 'lena-1375')).toEqual(['❤️']);
+    expect((document.activeElement as HTMLElement).dataset).toMatchObject({ action: 'open-picker', id: 'lena-1375' });
+    press(document.activeElement as HTMLElement, 'ArrowUp');
+    expect((document.activeElement as HTMLElement).dataset).toMatchObject({ action: 'open-picker', id: 'lena-1452' });
+  });
+
+  it('gives the focus back to the button in the bar on Escape, but not once the focus has gone elsewhere', () => {
+    const { $, input } = mount({ reducedMotion: true, finePointer: true });
+    pressControl($(at('lena-1375', 'open-picker')));
+    press(document.activeElement as HTMLElement, 'Escape');
+    expect(popover()).toBeNull();
+    expect((document.activeElement as HTMLElement).dataset).toMatchObject({ action: 'open-picker', id: 'lena-1375' });
+    pressControl($(at('lena-1375', 'open-picker')));
+    input.focus();
+    click(input);
+    expect(popover()).toBeNull();
+    press(input, 'Escape');
+    expect(document.activeElement).toBe(input);
+  });
+
+  it('leaves the caret in the composer when Escape cancels an edit opened from the bar’s menu with the keyboard', () => {
+    const { $, input } = mount({ reducedMotion: true, finePointer: true });
+    pressControl($(at('lena-1375', 'bar-menu')));
+    pressControl($('[role="menu"] [data-action="start-edit"]'));
+    press(document.activeElement as HTMLElement, 'Escape');
+    expect(document.querySelector('[data-edit-input]')).toBeNull();
+    expect(document.activeElement).toBe(input);
+  });
+
+  it('goes from the picker to the list of all reactions of the same message in one click on +N', () => {
+    const { $ } = mount({ reducedMotion: true });
+    for (const emoji of ['👍', '❤️', '😂', '😮', '😢', '🎉']) {
+      click($(at('lena-1580', 'open-picker')));
+      click($(`[data-action="pick-emoji"][data-emoji="${emoji}"]`));
+    }
+    click($(at('lena-1580', 'open-picker')));
+    click($(at('lena-1580', 'list-reactions')));
+    expect(popover()!.dataset.popover).toBe('reactions');
+    click($(at('lena-1580', 'list-reactions')));
+    expect(popover()).toBeNull();
+  });
+
+  it('places the picker at the bubble while an open edit hides the bars', () => {
+    const { $ } = mount({ reducedMotion: true });
+    vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(1000);
+    $(ownBubble).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    click($('[role="menu"] [data-action="start-edit"]'));
+    const bubble = $('[data-bubble][data-id="lena-1580"]');
+    layout($('[data-region="popover"]'), { left: 0, top: 0, width: 500, height: 600 });
+    layout(bubble, { left: 100, top: 300, width: 200, height: 50 });
+    bubble.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    click($('[role="menu"] [data-action="open-picker"]'));
+    expect(popover()!.style).toMatchObject({ left: '200px', top: '287.5px' });
+  });
+
+  it('replies with a quote, with the caret in the composer, until Escape drops it', () => {
+    const { $, input } = mount({ reducedMotion: true, finePointer: true });
+    const bar = () => document.querySelector('[data-reply-bar]');
+    click($(at('lena-1452', 'start-reply')));
+    expect(bar()!.textContent).toContain('Replying to Lena Fischer');
+    expect(document.activeElement).toBe(input);
+    press(input, 'Escape');
+    expect(bar()).toBeNull();
+    click($(at('lena-1375', 'start-reply')));
+    expect(bar()!.textContent).toContain('Replying to yourself');
+    type(input, 'really');
+    press(input, 'Enter');
+    expect(bar()).toBeNull();
+    const quotes = document.querySelectorAll('[data-quote]');
+    expect(quotes).toHaveLength(1);
+    expect(quotes[0].textContent).toMatch(/You\s+See you there!/);
   });
 });
 

@@ -1,6 +1,7 @@
 import { ACTION_PREFIX } from '../commands';
 import { ME } from '../data';
 import { groupMessages, type TimelineRow } from '../grouping';
+import { canReact, isListingAt } from '../reactions';
 import { tabBarScrolls } from '../tabs';
 import type { Conversation, HeroState, Message, MessageStatus } from '../types';
 import { divider, isKey, titlebar, windowClass } from './chrome';
@@ -9,6 +10,7 @@ import { formatDay, formatMinutesAgo, formatTime } from './format';
 import { icon } from './icons';
 import {
   activeConversation,
+  activeMessage,
   activityIndicator,
   avatar,
   chatPresence,
@@ -21,6 +23,7 @@ import {
   participantAvatar,
   participantCaption,
 } from './shared';
+import { renderBar, renderChips, renderPopover, renderQuote, renderReplyBar } from './reactions';
 import type { symbols } from './symbols';
 import { tw } from './tw';
 
@@ -139,16 +142,17 @@ function renderReserve({ edited, time, delivery }: MetadataPieces): string {
 
 /** The open context menu, drawn in a layer over the chat window so it can reach past the window's edge, as Ducko's does. */
 export function renderContextMenu(state: HeroState): string {
-  const messageId = state.contextMenu?.messageId;
-  const message = messageId === undefined ? undefined : activeConversation(state)?.messages.find((m) => m.id === messageId);
+  const { contextMenu } = state;
+  const message = contextMenu && activeMessage(state, contextMenu.messageId);
   if (!message) return '';
   const item = (label: string, attrs: string) => `<button type="button" role="menuitem" ${attrs} class="${menuItemClass}">${label}</button>`;
-  return `<div role="menu" aria-label="Message" data-anchor="${message.id}" class="${menuClass} ${tw`pointer-events-auto`}">
-    ${item('Copy', 'data-action="hint" data-hint-anchor="copy"')}
-    ${item('Reply', 'data-action="hint" data-hint-anchor="reply"')}
-    ${item('Edit', `data-action="start-edit" data-id="${message.id}"`)}
-    ${item('Retract', 'data-action="hint" data-hint-anchor="retract"')}
-  </div>`;
+  const { fromBar } = contextMenu;
+  const items = [item('Copy', 'data-action="hint" data-hint-anchor="copy"')];
+  if (!fromBar) items.push(item('Reply', `data-action="start-reply" data-id="${message.id}"`));
+  if (!fromBar && canReact(state)) items.push(item('React…', `data-action="open-picker" data-id="${message.id}"`));
+  if (message.direction === 'out')
+    items.push(item('Edit', `data-action="start-edit" data-id="${message.id}"`), item('Retract', 'data-action="hint" data-hint-anchor="retract"'));
+  return `<div role="menu" aria-label="Message" data-anchor="${message.id}" ${fromBar ? 'data-from-bar' : ''} class="${menuClass} ${tw`pointer-events-auto`}">${items.join('')}</div>`;
 }
 
 /**
@@ -170,7 +174,12 @@ function bodyText(state: HeroState, message: Message): string {
   return `${before}<span class="${selectionColors(state).forced}">${selected}</span>${after}`;
 }
 
-function renderBubble(state: HeroState, conversation: Conversation, message: Message): string {
+/** Whether a message has room for reactions below its bubble. It stays while the open list takes them away, so the list keeps its place. */
+function hasChipRoom(state: HeroState, message: Message): boolean {
+  return message.reactions.length > 0 || isListingAt(state, message.id);
+}
+
+function renderBubble(state: HeroState, conversation: Conversation, message: Message, isNewest: boolean): string {
   const outgoing = message.direction === 'out';
   const body = message.action
     ? `<em>* ${escapeHtml(senderName(state, conversation, message))} ${emojiText(message.body.slice(ACTION_PREFIX.length))}</em>`
@@ -185,9 +194,13 @@ function renderBubble(state: HeroState, conversation: Conversation, message: Mes
   // The probe is the text followed by the reserve, and it never shows. It shares the grid cell with the text and the
   // metadata, so the cell takes its size.
   const probe = `<span aria-hidden="true" class="${tw`invisible col-start-1 row-start-1 leading-0 select-none`}"><span class="${tw`leading-4`}">${body}</span>${renderReserve(pieces)}</span>`;
+  const text = `<div class="${tw`grid leading-4 break-words whitespace-pre-wrap`}">${probe}<span data-body class="${tw`col-start-1 row-start-1 cursor-text`}">${body}</span>${renderMetadata(state, message, pieces)}</div>`;
+  const bubble = `<div class="${tw`rounded-xl px-3 py-2`} ${bubbleColors}" data-bubble data-id="${message.id}">${renderQuote(state, conversation, message)}${text}</div>`;
+  // Ducko's bar is centered on the bubble, whatever the nickname above and the reactions below it add.
+  const bar = conversation.edit ? '' : renderBar(state, message, isNewest);
   return `<div class="${tw`flex min-w-0 flex-col gap-1`} ${outgoing ? tw`items-end` : tw`items-start`}">
     ${nickname}
-    <div class="${tw`grid rounded-xl px-3 py-2 leading-4 break-words whitespace-pre-wrap`} ${bubbleColors}" data-bubble ${outgoing ? 'data-own-bubble' : ''} data-id="${message.id}">${probe}<span data-body class="${tw`col-start-1 row-start-1 cursor-text`}">${body}</span>${renderMetadata(state, message, pieces)}</div>
+    <div class="${tw`flex max-w-full flex-col`} ${outgoing ? tw`items-end` : tw`items-start`}"><div class="${tw`relative max-w-full min-w-0`}">${bubble}${bar}</div>${hasChipRoom(state, message) ? renderChips(state, conversation, message) : ''}</div>
   </div>`;
 }
 
@@ -225,15 +238,19 @@ function renderRow(state: HeroState, conversation: Conversation, row: TimelineRo
   const outgoing = row.message.direction === 'out';
   const { edit } = conversation;
   const isEditing = edit?.messageId === row.message.id;
-  const spacer = `<span class="${tw`min-w-[60px] flex-1`}"></span>`;
+  // Ducko's `MessageRowSpacer`: with the row's gap, 78 px, which the bar takes beside the widest bubble. It then ends where
+  // the other side's messages do.
+  const spacer = `<span class="${tw`min-w-[70px] flex-1`}"></span>`;
   const day = row.startsDay
     ? `<div class="${tw`py-2 text-center text-mac-caption text-secondary-label`}">${formatDay(row.message.time, state.format)}</div>`
     : '';
-  const content = isEditing ? renderEditBubble(edit.text) : renderBubble(state, conversation, row.message);
+  const content = isEditing ? renderEditBubble(edit.text) : renderBubble(state, conversation, row.message, row.message === conversation.messages.at(-1));
   const inner = outgoing ? spacer + content : renderSenderAvatar(state, conversation, row) + content + spacer;
   const dimmed = edit && !isEditing ? tw`opacity-45` : '';
-  // Ducko rounds a row's height up to a whole point and centers it, which puts half a point above and below a bubble.
-  return `${day}<div data-message-id="${row.message.id}" class="${tw`flex items-end gap-2 px-4 pb-[0.5px]`} ${row.isFirstInGroup ? tw`pt-[8.5px]` : tw`pt-[2.5px]`} ${dimmed}">${inner}</div>`;
+  // Ducko rounds a row's height up to a whole point and centers it, which puts half a point above and below a bubble. The
+  // room for reactions is the row's too, so the avatar lines up with the bubble and not with them.
+  const paddingBottom = !isEditing && hasChipRoom(state, row.message) ? tw`pb-[16.5px]` : tw`pb-[0.5px]`;
+  return `${day}<div data-message-id="${row.message.id}" class="${tw`group/row flex items-end gap-2 px-4`} ${paddingBottom} ${row.isFirstInGroup ? tw`pt-[8.5px]` : tw`pt-[2.5px]`} ${dimmed}">${inner}</div>`;
 }
 
 export function renderTimeline(state: HeroState): string {
@@ -314,11 +331,13 @@ export function renderChatWindow(state: HeroState): string {
       ${divider}
       <div data-region="timeline" class="${tw`flex min-h-0 flex-1 [scrollbar-width:none] flex-col-reverse overflow-y-auto`}">${renderTimeline(state)}</div>
       ${divider}
+      <div data-region="reply-bar">${renderReplyBar(state)}</div>
       <div data-region="composer">${renderComposer(state)}</div>
     </div>
     <div data-view="empty" class="${tw`flex min-h-0 flex-1 flex-col`}" ${hasConversation ? 'hidden' : ''}>${renderEmptyState()}</div>
     ${divider}
     <div data-region="tabs" class="${tw`flex h-[34px] shrink-0 items-center px-3`}">${renderTabs(state)}</div>
   </div>
-  <div data-region="context-menu" class="${tw`pointer-events-none absolute inset-0`}">${renderContextMenu(state)}</div>`;
+  <div data-region="context-menu" class="${tw`pointer-events-none absolute inset-0`}">${renderContextMenu(state)}</div>
+  <div data-region="popover" class="${tw`pointer-events-none absolute inset-0`}">${renderPopover(state)}</div>`;
 }

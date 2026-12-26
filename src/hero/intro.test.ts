@@ -4,7 +4,6 @@ import { createEngine } from './engine';
 import { createIntro, introState } from './intro';
 import { createStore } from './store';
 import { createTimers } from './timers';
-import type { HeroState } from './types';
 
 function setup() {
   const target = initialState(FIXTURE_NOW);
@@ -13,15 +12,6 @@ function setup() {
   const engine = createEngine(store, timers, { now: () => FIXTURE_NOW });
   const onDone = vi.fn();
   return { target, store, onDone, intro: createIntro(engine, timers, target, onDone) };
-}
-
-/** The intro lands on the target state exactly; only the replayed messages' ids are new. */
-function expectBuiltUp(state: HeroState, target: HeroState) {
-  const withoutIds = (s: HeroState) => ({
-    ...s,
-    conversations: Object.fromEntries(Object.entries(s.conversations).map(([id, c]) => [id, { ...c, messages: c.messages.map((m) => ({ ...m, id: '' })) }])),
-  });
-  expect(withoutIds(state)).toEqual(withoutIds(target));
 }
 
 beforeEach(() => vi.useFakeTimers());
@@ -33,7 +23,7 @@ describe('createIntro', () => {
     expect(store.getState().conversations.lena.messages).toHaveLength(0);
     intro.start();
     vi.runAllTimers();
-    expectBuiltUp(store.getState(), target);
+    expect(store.getState()).toEqual(target);
     expect(onDone).toHaveBeenCalledExactlyOnceWith(true);
   });
 
@@ -42,7 +32,7 @@ describe('createIntro', () => {
     intro.start();
     vi.advanceTimersByTime(2500);
     intro.skip();
-    expectBuiltUp(store.getState(), target);
+    expect(store.getState()).toEqual(target);
     expect(onDone).toHaveBeenCalledExactlyOnceWith(false);
     expect(vi.getTimerCount()).toBe(0);
   });

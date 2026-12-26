@@ -49,7 +49,7 @@ A state whose content no longer resolves shows its error on its `/lab/` card ins
 
 ## Step 5: Tune
 
-Work through the regions in this order, light first, then dark: window chrome (corner radius, title bar, traffic lights, key and inactive), Contacts header and rows, group headers, selection, chat header, offline strip, bubbles and metadata, edited bubble, composer, tab bar, menus and hovers, Dock badge.
+Work through the regions in this order, light first, then dark: window chrome (corner radius, title bar, traffic lights, key and inactive), Contacts header and rows, group headers, selection, chat header, offline strip, bubbles and metadata, quotes, reactions, edited bubble, the bar beside a message, reply bar, composer, tab bar, menus, popovers and hovers, Dock badge.
 
 Allowed edits:
 
@@ -57,7 +57,7 @@ Allowed edits:
 - classes and markup in `src/hero/view/*.ts`
 - the icon table in [symbols.swift](scripts/symbols.swift), never the `src/hero/view/symbols.ts` it generates
 - the badge in `src/components/DockIcon.astro`, which the live hero shares
-- `src/hero/placement.ts`, for a menu's lift and the position it takes when no pointer opened it, as in the lab
+- `src/hero/placement.ts`, for a menu's lift and the position it takes when no pointer opened it, as in the lab, for the offset of the menu the bar's "…" opens, and for a popover's arrow and its distance from its anchor
 - `src/hero/fixtures.ts` and `types.ts`, only to map `content.json` fields; a difference in what a state shows goes to the ducko repo's `content.json` and a recapture
 - `src/hero/data.ts`, for the live hero's own roster and copy
 - `WINDOW_SIZES`, only under Step 4's size condition
@@ -81,7 +81,7 @@ After each edit, screenshot the state's web window at 2x and measure it against 
 python3 .claude/skills/fidelity-pass/scripts/measure.py <work> <id> <appearance> boxes <x,y,w,h> [merge]
 ```
 
-`shoot.sh` uses the agent-browser session named in `AGENT_BROWSER_SESSION`, by default `fidelity-pass`. Export `AGENT_BROWSER_SESSION=fidelity-pass` for this step's other `agent-browser` calls too, so the pass has one session to close.
+`shoot.sh` uses the agent-browser session named in `AGENT_BROWSER_SESSION`, by default `fidelity-pass`. Export `AGENT_BROWSER_SESSION=fidelity-pass` for this step's `agent-browser eval` calls too, which measure the page it opened. Take the `/lab/` overview and the live-page check in a session of their own, with `agent-browser --session fidelity-pass-live`. `shoot.sh` needs its session at the scale and size it starts it with, and a `set viewport` there stays in force for every later shot.
 
 Read the `zoom` image for shapes and glyphs, and `boxes`, `scan` and `color` for positions, sizes and colors. Keep these in mind while tuning:
 
@@ -94,7 +94,7 @@ Read the `zoom` image for shapes and glyphs, and `boxes`, `scan` and `color` for
 - The captures open a menu that appears at the pointer, such as the message context menu, at a fixed position, here the center of the bubble's text. Keep that position the lab's default only, and let the live hero follow the visitor's pointer as the app does, so matching a capture never changes how the live hero responds.
 - Bring anything the web cannot reproduce, such as glass or vibrancy, to Step 6 as an open deviation instead of tuning it further.
 
-After each region, screenshot the `/lab/` overview in Chromium and read it, along with the affected states in overlay. The overview is many screens tall: take it with `agent-browser screenshot --full` at a wide viewport and split the image into screen-sized parts to read it. Keep `pnpm test` green.
+After each region, screenshot the `/lab/` overview in Chromium and read it, along with the affected states in overlay. The overview is many screens tall: take it with `agent-browser --session fidelity-pass-live screenshot --full` at a wide viewport and split the image into screen-sized parts to read it. Keep `pnpm test` green.
 
 The overview's difference mode hides shifts of a point or two. Before an edit that changes a shared element's size or metrics, such as an icon's box, count every state's differing pixels into `<work>/counts-before.txt`, and after it into `<work>/counts-after.txt`:
 
@@ -127,7 +127,7 @@ Ask Tobias for two checks in Safari:
   - offline strip
   - Dock badge fill
 
-Then use `AskUserQuestion`: one question whether all states pass (approve all, or name those that look off), and one multi-select question per batch of up to four open deviations, asking which to accept. When an answer carries a remark that raises a difference the questions did not list, add it to the open deviations and ask about it in the next round; a remark is not an acceptance. Tune the states he names and the rejected deviations, then ask again, until every state is approved and every remaining deviation accepted. Record the accepted deviations under "Known deviations" in `reference/README.md`, each with its reason, and drop entries that no longer apply. Then close the pass's browser session with `AGENT_BROWSER_SESSION=fidelity-pass agent-browser close`.
+Then use `AskUserQuestion`: one question whether all states pass (approve all, or name those that look off), and one multi-select question per batch of up to four open deviations, asking which to accept. When an answer carries a remark that raises a difference the questions did not list, add it to the open deviations and ask about it in the next round; a remark is not an acceptance. Tune the states he names and the rejected deviations, then ask again, until every state is approved and every remaining deviation accepted. Record the accepted deviations under "Known deviations" in `reference/README.md`, each with its reason, and drop entries that no longer apply. Then close the pass's browser sessions with `agent-browser --session fidelity-pass close` and `agent-browser --session fidelity-pass-live close`.
 
 ## Extending the Manifest
 

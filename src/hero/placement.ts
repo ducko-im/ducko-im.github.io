@@ -18,9 +18,22 @@ export function pointInBubble(layer: HTMLElement, bubble: HTMLElement, clientX: 
   return { x: (clientX - rect.left) / scale, y: (clientY - rect.top) / scale };
 }
 
+/** Where the menu of the bar's "…" starts, from the button's bottom-left corner. */
+const BAR_MENU_OFFSET = { x: -5, y: 3 };
+
+/** The room a popover's arrow takes between it and its anchor. */
+const ARROW_HEIGHT = 12.5;
+/** How close a popover's edges come to the screen's. */
+const POPOVER_MARGIN = 6;
+/** "+N" is as tall as a chip. */
+const LIST_ANCHOR_HEIGHT = 22;
+/** How near the arrow's middle comes to a popover's end, where the corner is still round. */
+const ARROW_INSET = 30;
+
 /**
  * Places the open context menu in its layer at `point` in its bubble, where the pointer opened it, as Ducko's opens at
- * the pointer. Without a point it sits at the center of the bubble's text, where the captures click.
+ * the pointer. Without a point it sits at the center of the bubble's text, where the captures click. The menu of the
+ * bar's "…" hangs from that button.
  *
  * The bubble moves with the timeline, so call this again after every paint, scroll and resize of the timeline. `layer`
  * and the chat window must share a parent. Measurements are divided by the layer's scale, so a scaled hero places
@@ -28,14 +41,55 @@ export function pointInBubble(layer: HTMLElement, bubble: HTMLElement, clientX: 
  */
 export function placeContextMenu(layer: HTMLElement, point?: BubblePoint) {
   const menu = layer.querySelector<HTMLElement>('[role="menu"][data-anchor]');
-  const bubble = menu && layer.parentElement!.querySelector<HTMLElement>(`[data-own-bubble][data-id="${menu.dataset.anchor}"]`);
+  const bubble = menu && layer.parentElement!.querySelector<HTMLElement>(`[data-bubble][data-id="${menu.dataset.anchor}"]`);
   if (!menu || !bubble) return;
   const layerRect = layer.getBoundingClientRect();
   const scale = layerScale(layer, layerRect);
+  if ('fromBar' in menu.dataset) {
+    const button = layer.parentElement!.querySelector(`[data-action="bar-menu"][data-id="${menu.dataset.anchor}"]`);
+    if (!button) return;
+    const rect = button.getBoundingClientRect();
+    menu.style.left = `${(rect.left - layerRect.left) / scale + BAR_MENU_OFFSET.x}px`;
+    menu.style.top = `${(rect.bottom - layerRect.top) / scale + BAR_MENU_OFFSET.y}px`;
+    return;
+  }
   const bubbleRect = bubble.getBoundingClientRect();
   const { x, y } = point ?? textCenter(layer, bubble);
   menu.style.left = `${(bubbleRect.left - layerRect.left) / scale + x}px`;
   menu.style.top = `${(bubbleRect.top - layerRect.top) / scale + y - CONTEXT_MENU_LIFT}px`;
+}
+
+/**
+ * Places the open popover above its anchor, or below it where the screen has no room above. The picker and the emoji panel
+ * are anchored at React, and the list of all reactions at "+N". While the page shows no such button, as during an edit,
+ * which hides the bars, the bubble is the anchor. A click in the list can make "+N" move or go, so for the list `point` is
+ * the spot in the bubble where "+N" was. Like the menu, a popover follows its bubble.
+ */
+export function placePopover(layer: HTMLElement, point?: BubblePoint) {
+  const popover = layer.querySelector<HTMLElement>('[data-popover]');
+  if (!popover) return;
+  const { popover: kind, anchor: messageId } = popover.dataset;
+  const isList = kind === 'reactions';
+  const atMessage = (selector: string) => layer.parentElement!.querySelector(`${selector}[data-id="${messageId}"]`);
+  const button = isList && point ? null : atMessage(`[data-action="${isList ? 'list-reactions' : 'open-picker'}"]`);
+  const anchor = button ?? atMessage('[data-bubble]');
+  if (!anchor) return;
+  const layerRect = layer.getBoundingClientRect();
+  const scale = layerScale(layer, layerRect);
+  let rect = anchor.getBoundingClientRect();
+  if (isList && point) rect = new DOMRect(rect.left + point.x * scale, rect.top + point.y * scale, 0, LIST_ANCHOR_HEIGHT * scale);
+  const { offsetWidth: width, offsetHeight: height } = popover;
+  const isBelow = rect.top - (height + ARROW_HEIGHT + POPOVER_MARGIN) * scale < 0;
+  const middle = (rect.left + rect.width / 2 - layerRect.left) / scale;
+  const screenLeft = -layerRect.left / scale + POPOVER_MARGIN;
+  const screenRight = (document.documentElement.clientWidth - layerRect.left) / scale - POPOVER_MARGIN;
+  const left = Math.max(screenLeft, Math.min(middle - width / 2, screenRight - width));
+  const top = isBelow ? (rect.bottom - layerRect.top) / scale + ARROW_HEIGHT : (rect.top - layerRect.top) / scale - ARROW_HEIGHT - height;
+  popover.toggleAttribute('data-below', isBelow);
+  popover.style.left = `${left}px`;
+  popover.style.top = `${top}px`;
+  const arrow = popover.querySelector<HTMLElement>('[data-arrow]')!;
+  arrow.style.left = `${Math.max(ARROW_INSET, Math.min(middle - left, width - ARROW_INSET))}px`;
 }
 
 /**
@@ -49,8 +103,9 @@ function textCenter(layer: HTMLElement, bubble: HTMLElement): BubblePoint {
   return pointInBubble(layer, bubble, text.left + text.width / 2, text.top + text.height / 2);
 }
 
-/** Settles statically rendered chat windows the way the live hero does after a paint: newest message in view, context menu placed. */
+/** Settles statically rendered chat windows the way the live hero does after a paint: newest message in view, context menu and popover placed. */
 export function settleChatWindows(root: ParentNode) {
   root.querySelectorAll<HTMLElement>('[data-region="timeline"]').forEach((timeline) => (timeline.scrollTop = 0));
   root.querySelectorAll<HTMLElement>('[data-region="context-menu"]').forEach((layer) => placeContextMenu(layer));
+  root.querySelectorAll<HTMLElement>('[data-region="popover"]').forEach((layer) => placePopover(layer));
 }
