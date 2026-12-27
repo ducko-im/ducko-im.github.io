@@ -30,6 +30,7 @@ let table: [(key: String, symbol: String, font: Font)] = [
     ("chevronDownStatus", "chevron.down", .system(8, .semibold)), // StatusBarView
     ("checkmarkMenu", "checkmark", .system(13.25, .regular)), // NSMenu's state mark, matched against contacts-status-menu
     ("bubblesFillRoom", "bubble.left.and.bubble.right.fill", .system(14.4, .regular)), // RoomRow: 0.45 × the avatar
+    ("phone", "phone", .style(.body)), // CallButton
     ("infoCircle", "info.circle", .style(.body)), // ChatHeaderView
     ("clock", "clock", .style(.body)), // ChatHeaderView
     ("lockOpen", "lock.open", .style(.body)), // ChatHeaderView

@@ -309,6 +309,15 @@ describe('renderChatHeader', () => {
     expect(dom(renderChatHeader(state())).querySelector('[data-presence="offline"]')).toBeNull();
   });
 
+  it('offers a call only to an online contact while the visitor is online, and never in a room', () => {
+    const phone = (edit: (s: HeroState) => void = () => {}) => dom(renderChatHeader(state(edit))).querySelector('[data-action="hint"][aria-label="Call"]');
+    expect(phone()).not.toBeNull();
+    expect(phone((s) => (s.contacts.lena.presence = 'dnd'))).not.toBeNull();
+    expect(phone((s) => (s.contacts.lena.presence = 'offline'))).toBeNull();
+    expect(phone((s) => (s.ownPresence = 'offline'))).toBeNull();
+    expect(phone((s) => (s.activeConversationId = 'pond-club'))).toBeNull();
+  });
+
   it('shows a room’s subject under its header, its emoji enlarged', () => {
     const room = state((s) => (s.activeConversationId = 'pond-club'));
     const subject = dom(renderChatHeader(room)).querySelector('[data-room-subject]')!;

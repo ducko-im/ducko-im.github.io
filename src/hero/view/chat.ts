@@ -16,6 +16,7 @@ import {
   chatPresence,
   composerView,
   conversationName,
+  displayedPresence,
   menuClass,
   menuItemClass,
   emojiText,
@@ -68,7 +69,9 @@ export function renderChatHeader(state: HeroState): string {
         <span class="${tw`truncate font-bold`}">${escapeHtml(contact.name)}</span>
         <span class="${tw`flex items-center gap-1`}">${dot}<span class="${tw`truncate text-mac-caption text-secondary-label`}">${emojiText(status)}</span></span>
       </span>`;
-    tools = hintButton('info', 'Contact Info', icon('infoCircle')) + hintButton('history', 'History', icon('clock')) + lockMenu();
+    // As in Ducko, the phone shows only while the contact can be called.
+    const call = displayedPresence(state, contact.id) === 'offline' ? '' : hintButton('call', 'Call', icon('phone'));
+    tools = call + hintButton('info', 'Contact Info', icon('infoCircle')) + hintButton('history', 'History', icon('clock')) + lockMenu();
   }
   const subject = room?.subject
     ? `${divider}<div data-room-subject class="${tw`flex h-[23px] items-center gap-2 px-4 text-mac-callout`}">
