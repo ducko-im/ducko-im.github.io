@@ -121,5 +121,4 @@ export function participantAvatar(participant: Participant, size: number, duckMo
 
 /** A menu carries the window's typography itself: the status and context menus are drawn in layers outside their windows. */
 export const menuClass = tw`absolute z-30 cursor-default rounded-[10px] bg-menu p-[5px] font-mac text-mac-body leading-[1.25] text-label shadow-menu backdrop-blur-xl backdrop-saturate-150 select-none`;
-export const menuItemClass = tw`flex h-6 w-full items-center gap-1.5 rounded-[5px] px-[11.5px] text-left whitespace-nowrap hover:bg-accent hover:text-white`;
-export const menuSeparator = `<div class="${tw`mx-[11px] my-[5px] h-px bg-menu-separator`}" role="separator"></div>`;
+export const menuItemClass = tw`flex h-6 w-full items-center rounded-[5px] px-[11.5px] text-left whitespace-nowrap hover:bg-accent hover:text-white`;

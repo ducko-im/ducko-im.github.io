@@ -28,7 +28,7 @@ let table: [(key: String, symbol: String, font: Font)] = [
     ("plusLight", "plus", .system(9.5, .black)), // the zoom button's hover glyph, matched against chat-lights-hover
     ("chevronRightGroup", "chevron.right", .system(10, .semibold)), // GroupHeaderRow: caption2, semibold
     ("chevronDownStatus", "chevron.down", .system(8, .semibold)), // StatusBarView
-    ("checkmarkMenu", "checkmark", .system(13.25, .regular)), // NSMenu's state mark, matched against contacts-status-menu
+    ("checkmarkMenu", "checkmark", .system(10.5, .bold)), // NSMenu's state mark, matched against contacts-status-menu
     ("bubblesFillRoom", "bubble.left.and.bubble.right.fill", .system(14.4, .regular)), // RoomRow: 0.45 × the avatar
     ("phone", "phone", .style(.body)), // CallButton
     ("infoCircle", "info.circle", .style(.body)), // ChatHeaderView

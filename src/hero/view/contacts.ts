@@ -3,18 +3,7 @@ import type { Contact, Conversation, Group, HeroState, Presence, Room } from '..
 import { divider, isKey, titlebar, windowClass } from './chrome';
 import { escapeHtml } from './escape';
 import { icon } from './icons';
-import {
-  activityIndicator,
-  avatar,
-  displayedPresence,
-  isInRooms,
-  menuClass,
-  menuItemClass,
-  menuSeparator,
-  emojiText,
-  participantCaption,
-  presenceDot,
-} from './shared';
+import { activityIndicator, avatar, displayedPresence, isInRooms, menuClass, menuItemClass, emojiText, participantCaption, presenceDot } from './shared';
 import { tw } from './tw';
 
 export const SELECTABLE_PRESENCES: Presence[] = ['available', 'away', 'xa', 'dnd', 'offline'];
@@ -27,18 +16,20 @@ const ROW_HEIGHT = 40;
 
 /**
  * The open status menu, drawn in a layer over the Contacts window so a window fitted to a few rows can't clip it. Its
- * `top` counts from the window's top: the title bar's 32 pt plus 49 pt.
+ * `top` counts from the window's top: the title bar's 32 pt plus 49 pt. Its content starts 14 pt further in than the
+ * other menus', which leaves a column for the checkmark, where macOS marks a menu item's state.
  */
 export function renderStatusMenu(state: HeroState): string {
   if (state.openMenu !== 'status') return '';
   const items = SELECTABLE_PRESENCES.map(
     (presence) =>
-      `<button type="button" role="menuitemradio" aria-checked="${presence === state.ownPresence}" data-action="set-presence" data-presence="${presence}" class="${menuItemClass} ${tw`group/item pl-2.5`}">
-        ${presenceDot(presence)}<span>${escapeHtml(PRESENCE_LABELS[presence])}</span>${presence === state.ownPresence ? icon('checkmarkMenu', tw`ml-0.5`) : ''}
+      `<button type="button" role="menuitemradio" aria-checked="${presence === state.ownPresence}" data-action="set-presence" data-presence="${presence}" class="${menuItemClass} ${tw`relative gap-[7px] pr-[10.5px] pl-6`}">
+        ${presence === state.ownPresence ? icon('checkmarkMenu', tw`absolute left-1.5`) : ''}${presenceDot(presence)}<span>${escapeHtml(PRESENCE_LABELS[presence])}</span>
       </button>`,
   ).join('');
-  const custom = `<button type="button" role="menuitem" data-action="hint" data-hint-anchor="custom-status" class="${menuItemClass}">Custom…</button>`;
-  return `<div role="menu" aria-label="Status" class="${menuClass} ${tw`pointer-events-auto top-[81px] left-[23px]`}">${items}${menuSeparator}${custom}</div>`;
+  const separator = `<div class="${tw`my-[5px] mr-[11px] ml-[25px] h-px bg-menu-separator`}" role="separator"></div>`;
+  const custom = `<button type="button" role="menuitem" data-action="hint" data-hint-anchor="custom-status" class="${menuItemClass} ${tw`pl-[25.5px]`}">Custom…</button>`;
+  return `<div role="menu" aria-label="Status" class="${menuClass} ${tw`pointer-events-auto top-[81px] left-[23px]`}">${items}${separator}${custom}</div>`;
 }
 
 export function renderStatusHeader(state: HeroState): string {
