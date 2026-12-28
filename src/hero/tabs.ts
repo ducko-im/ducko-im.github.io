@@ -1,4 +1,5 @@
-// The tab bar's classes in view/chat.ts must match these: px-3 insets, gap-1 spacing and min-w-[90px] tabs.
+// The tab bar's classes in view/chat.ts must match these: px-3 insets, gap-1 spacing and min-w-[90px] tabs. Ducko shrinks
+// no tab below 90 points either, but a tab whose full name needs less is narrower. Every name here needs at least that.
 export const TAB_BAR_INSET = 12;
 const MIN_TAB_WIDTH = 90;
 const TAB_SPACING = 4;

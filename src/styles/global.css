@@ -20,6 +20,9 @@
   }
 }
 
+/* The mouse button is held on a tab of the chat window's tab bar, but not on its close button, and the tab isn't being dragged. */
+@custom-variant tab-pressed (&:not([data-lifted]):has([data-action='activate-tab']:active));
+
 @theme {
   --font-mac: -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
 

@@ -282,13 +282,18 @@ function tabLeadingSlot(state: HeroState, conversation: Conversation, forcedHove
   return `<span class="${tw`relative grid size-4 shrink-0 place-items-center`}">${close}<span class="${tw`grid place-items-center`} ${forcedHover ? tw`invisible` : tw`group-hover/tab:invisible`}">${indicator}</span></span>`;
 }
 
-// A lifted tab covers the others, so its tint is a gradient of a single color over the opaque window color.
+// A lifted tab covers the others, so its tint is a gradient of a single color over the opaque window color. The pressed
+// selected tab uses one too, over its accent color.
+const selectedTab = tw`bg-accent/15 data-lifted:from-accent/15 data-lifted:to-accent/15 tab-pressed:bg-linear-to-r tab-pressed:from-label/12 tab-pressed:to-label/12`;
+const unselectedTab = tw`data-lifted:from-label/6 data-lifted:to-label/6 tab-pressed:bg-label/12`;
+
 function renderTab(state: HeroState, id: string): string {
   const conversation = state.conversations[id];
   const selected = state.activeConversationId === id;
   const forcedHover = state.forcedHover?.kind === 'tab' && state.forcedHover.id === id;
+  const hoverFill = forcedHover ? tw`bg-label/6` : tw`hover:bg-label/6`;
   const name = escapeHtml(conversationName(state, id));
-  return `<div role="tab" aria-selected="${selected}" data-tab="${id}" class="${tw`group/tab relative flex max-w-80 min-w-[90px] items-center gap-1 rounded-md py-[5px] pr-2 pl-1 data-lifted:bg-window data-lifted:bg-linear-to-r data-lifted:shadow-[0_1px_5px_rgb(0_0_0/0.3)]`} ${selected ? tw`bg-accent/15 data-lifted:from-accent/15 data-lifted:to-accent/15` : tw`data-lifted:from-label/6 data-lifted:to-label/6`}" title="${name}">
+  return `<div role="tab" aria-selected="${selected}" data-tab="${id}" class="${tw`group/tab relative flex max-w-80 min-w-[90px] items-center gap-1 rounded-md py-[5px] pr-2 pl-1 data-lifted:bg-window data-lifted:bg-linear-to-r data-lifted:shadow-[0_1px_5px_rgb(0_0_0/0.3)]`} ${selected ? selectedTab : `${unselectedTab} ${hoverFill}`}" title="${name}">
     ${tabLeadingSlot(state, conversation, forcedHover)}
     <button type="button" data-action="activate-tab" data-id="${id}" class="${tw`min-w-0 flex-1 truncate text-left after:absolute after:inset-0`}">${name}</button>
   </div>`;
