@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { FIXTURE_NOW, initialState } from '../data';
 import type { HeroState, Message, MessageStatus } from '../types';
-import { renderChatHeader, renderChatWindow, renderComposer, renderTabs, renderTimeline } from './chat';
+import { renderChatHeader, renderChatWindow, renderContextMenu, renderComposer, renderTabs, renderTimeline } from './chat';
 import { contactsWindowHeight, renderContactsList, renderContactsWindow, rosterHeight } from './contacts';
 import { escapeHtml } from './escape';
 import { formatTime } from './format';
@@ -228,6 +228,38 @@ describe('renderTabs', () => {
     expect([...doc.querySelectorAll('[data-tab]')].map((tab) => tab.getAttribute('data-tab'))).toEqual(tabs);
     const listed = [...doc.querySelectorAll('[role="menu"] [data-action="activate-tab"]')].map((item) => item.getAttribute('data-id'));
     expect(listed).toEqual(['lena', 'noah']);
+  });
+
+  it('shows each unread count in the overflow menu', () => {
+    const doc = dom(
+      renderTabs(
+        state((s) => {
+          Object.assign(s, { tabBarWidth: 200, openMenu: 'overflow', overflowTabs: ['marco', 'lena'] });
+          Object.assign(s.conversations.marco, { unread: 12 });
+        }),
+      ),
+    );
+    const counts = [...doc.querySelectorAll('[role="menuitem"]')].map((item) => item.querySelector('[role="img"]')?.getAttribute('aria-label'));
+    expect(counts).toEqual(['12 unread messages', undefined]);
+  });
+
+  it.each([
+    [
+      ['lena', 'marco', 'noah'],
+      ['Close Tab', '', 'Move Tab Right'],
+    ],
+    [
+      ['marco', 'lena', 'noah'],
+      ['Close Tab', '', 'Move Tab Left', 'Move Tab Right'],
+    ],
+    [
+      ['marco', 'noah', 'lena'],
+      ['Close Tab', '', 'Move Tab Left'],
+    ],
+    [['lena'], ['Close Tab']],
+  ])('offers in the menu of Lena’s tab among %j only the moves it can make', (openTabs, items) => {
+    const doc = dom(renderContextMenu(state((s) => Object.assign(s, { openTabs, contextMenu: { tabId: 'lena' } }))));
+    expect([...doc.querySelector('[role="menu"]')!.children].map((item) => item.textContent)).toEqual(items);
   });
 });
 

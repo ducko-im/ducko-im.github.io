@@ -3,7 +3,7 @@ import type { Conversation, HeroState, Message, Reaction } from '../types';
 import { escapeHtml } from './escape';
 import { formatNames } from './format';
 import { icon } from './icons';
-import { activeConversation, activeMessage, emojiText } from './shared';
+import { activeConversation, activeMessage, emojiText, messageMenuAt } from './shared';
 import { tw } from './tw';
 
 const barButton = tw`grid size-6 shrink-0 place-items-center rounded-full hover:bg-label/12 hover:text-label focus-visible:bg-label/12 focus-visible:text-label focus-visible:outline-none`;
@@ -18,7 +18,7 @@ const barButtonOn = tw`bg-label/12 text-label`;
 export function renderBar(state: HeroState, message: Message, isNewest: boolean): string {
   const outgoing = message.direction === 'out';
   const isPicking = isPickingAt(state, message.id);
-  const menu = state.contextMenu?.messageId === message.id ? state.contextMenu : null;
+  const menu = messageMenuAt(state, message.id);
   const isShown = isPicking || menu !== null || state.tappedMessageId === message.id;
   const button = (action: string, label: string, content: string, isOn = false) =>
     `<button type="button" data-action="${action}" data-id="${message.id}" aria-label="${label}" title="${label}" tabindex="${isNewest ? 0 : -1}" class="${barButton} ${isOn ? barButtonOn : barButtonOff}">${content}</button>`;

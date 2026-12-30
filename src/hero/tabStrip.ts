@@ -1,5 +1,16 @@
 import { layerScale } from './placement';
-import { draggedTabIndex, draggedTabLeft, edgeStep, hiddenEdges, revealOffset, startTabDrag, type TabBarView, type TabDrag, tabsNotFullyInView } from './tabs';
+import {
+  draggedTabIndex,
+  draggedTabLeft,
+  edgeStep,
+  hiddenEdges,
+  revealOffset,
+  startTabDrag,
+  type TabBarView,
+  type TabDrag,
+  tabsHidingCount,
+  tabsNotFullyInView,
+} from './tabs';
 
 const DRAG_DISTANCE = 3;
 const GLIDE: KeyframeAnimationOptions = { duration: 200, easing: 'ease-in-out' };
@@ -10,13 +21,14 @@ interface TabStripOptions {
   reducedMotion: () => boolean;
   onDragStart: () => void;
   moveTab: (id: string, index: number) => void;
+  renderHiddenUnread: (hidden: string[]) => string;
 }
 
 /**
  * Scrolls and rearranges the tab bar in `region`. Only the browser knows how wide the names are, so the tabs' places and
  * the scroll offset are measured here instead of being part of the state.
  */
-export function createTabStrip(region: HTMLElement, { reducedMotion, onDragStart, moveTab }: TabStripOptions) {
+export function createTabStrip(region: HTMLElement, { reducedMotion, onDragStart, moveTab, renderHiddenUnread }: TabStripOptions) {
   const strip = () => region.querySelector<HTMLElement>('[role="tablist"]')!;
   const tabElements = () => [...strip().querySelectorAll<HTMLElement>('[data-tab]')];
   const tabElement = (id: string) => tabElements().find((tab) => tab.dataset.tab === id);
@@ -48,15 +60,19 @@ export function createTabStrip(region: HTMLElement, { reducedMotion, onDragStart
     return new Map(tabElements().map((tab) => [tab.dataset.tab!, xInStrip(tab.getBoundingClientRect().left) + strip().scrollLeft]));
   }
 
-  function syncFades() {
-    const { leading, trailing } = hiddenEdges(view());
+  function syncEdges() {
+    const current = view();
+    const { leading, trailing } = hiddenEdges(current);
     strip().style.setProperty('--fade-leading', leading ? 'transparent' : '#000');
     strip().style.setProperty('--fade-trailing', trailing ? 'transparent' : '#000');
+    const count = region.querySelector('[data-hidden-unread]');
+    const html = renderHiddenUnread(tabsHidingCount(current, drag));
+    if (count && count.innerHTML !== html) count.innerHTML = html;
   }
 
   function scrollTo(offset: number) {
     strip().scrollLeft = offset;
-    syncFades();
+    syncEdges();
   }
 
   /** Scrolls the tab fully into view, at once as Ducko does, but never during a drag. */
@@ -114,6 +130,7 @@ export function createTabStrip(region: HTMLElement, { reducedMotion, onDragStart
     const index = draggedTabIndex(current, drag);
     if (current.tabs[index].id !== drag.id) moveTab(drag.id, index);
     drawTopTab();
+    syncEdges();
   }
 
   /** Scrolls for as long as the tab is held at an edge, also while the pointer rests there. */
@@ -125,7 +142,7 @@ export function createTabStrip(region: HTMLElement, { reducedMotion, onDragStart
     }
     const due = time - last >= STEP_MS;
     if (due) {
-      scrollTo(strip().scrollLeft + step);
+      strip().scrollLeft += step;
       placeDraggedTab();
     }
     edgeScroll = requestAnimationFrame((next) => scrollAtEdge(next, due ? time : last));
@@ -137,6 +154,7 @@ export function createTabStrip(region: HTMLElement, { reducedMotion, onDragStart
     const tab = tabElement(drag.id);
     const distance = tab ? draggedTabLeft(view(), drag) - tab.offsetLeft : 0;
     drag = null;
+    syncEdges();
     if (!tab) return;
     delete tab.dataset.lifted;
     tab.style.translate = '';
@@ -150,12 +168,12 @@ export function createTabStrip(region: HTMLElement, { reducedMotion, onDragStart
     setTimeout(() => document.removeEventListener('click', ignore, { capture: true }));
   }
 
-  // A touch swipes the bar instead of dragging a tab.
+  // A touch swipes the bar instead of dragging a tab, and a Control-click opens the tab's menu.
   region.addEventListener('pointerdown', (event) => {
     const target = event.target as HTMLElement;
     if (target.closest('[data-action="close-tab"]')) return;
     const id = target.closest<HTMLElement>('[data-tab]')?.dataset.tab;
-    if (id && event.button === 0 && event.pointerType !== 'touch') press = { id, pointerId: event.pointerId, clientX: event.clientX };
+    if (id && event.button === 0 && !event.ctrlKey && event.pointerType !== 'touch') press = { id, pointerId: event.pointerId, clientX: event.clientX };
   });
   document.addEventListener('pointermove', (event) => {
     if (!press || event.pointerId !== press.pointerId) return;
@@ -184,7 +202,7 @@ export function createTabStrip(region: HTMLElement, { reducedMotion, onDragStart
   window.addEventListener('blur', endDrag);
 
   // A scroll event doesn't bubble, and a repaint replaces the strip.
-  region.addEventListener('scroll', syncFades, { capture: true });
+  region.addEventListener('scroll', syncEdges, { capture: true });
 
   return { keepPlace, reveal, tabsNotFullyInView: () => tabsNotFullyInView(view()) };
 }

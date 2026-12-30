@@ -2,9 +2,13 @@ export type Presence = 'available' | 'away' | 'xa' | 'dnd' | 'offline';
 
 export type HeroWindow = 'contacts' | 'chat';
 
+/** The hues of Tailwind's palette that the avatars here use. */
+export type AvatarHue = 'amber' | 'blue' | 'cyan' | 'emerald' | 'orange' | 'pink' | 'purple' | 'sky' | 'violet' | 'yellow';
+
+/** Without an emoji, it shows the person's initials. */
 export interface Avatar {
   emoji?: string;
-  gradient?: [string, string];
+  hue: AvatarHue;
 }
 
 export interface Contact {
@@ -27,6 +31,7 @@ export interface Group {
 export interface Participant {
   nickname: string;
   color: { light: string; dark: string };
+  avatar: Avatar;
 }
 
 export interface Room {
@@ -90,6 +95,12 @@ export interface Conversation {
   pendingReply: { messageIds: string[]; egg: boolean } | null;
 }
 
+export interface MessageMenu {
+  messageId: string;
+  /** Opened by the bar's "…", with only what the bar leaves out. */
+  fromBar: boolean;
+}
+
 /**
  * What is open at a message: the picker with its six `emojis`, the emoji panel behind its last button, or the list of
  * all reactions behind "+N". The list keeps an emoji nobody has anymore, so nothing moves under the pointer.
@@ -113,8 +124,7 @@ export interface HeroState {
   openMenu: 'status' | 'overflow' | null;
   /** What the overflow menu lists: the tabs that were not fully in view when it opened. */
   overflowTabs: string[];
-  /** The bar's "…" opens it with only what the bar leaves out. */
-  contextMenu: { messageId: string; fromBar: boolean } | null;
+  contextMenu: MessageMenu | { tabId: string } | null;
   popover: Popover | null;
   /** The message whose bar a tap shows. With a mouse, the bar follows the pointer without any state. */
   tappedMessageId: string | null;

@@ -5,6 +5,10 @@ const MIN_TAB_WIDTH = 90;
 const TAB_SPACING = 4;
 /** Browsers round a scroll offset and a measured place, so a tab cut off by less than this counts as in view. */
 const VIEW_TOLERANCE = 1;
+/** Where a tab's leading slot, which shows its unread count, sits in the tab: its pl-1 padding and size-4 slot. */
+const LEADING_SLOT = { start: 4, end: 20 };
+/** A count closer than this to an edge with hidden tabs is all but lost in the fade. */
+const FADED_MARGIN = 3;
 /** Shows a piece of the neighbor beside a revealed tab. */
 const REVEAL_MARGIN = 26;
 const EDGE_ZONE = 34;
@@ -37,6 +41,17 @@ export function tabsNotFullyInView({ tabs, offset, viewport }: TabBarView): stri
 /** The edges beyond which tabs are hidden, where the bar fades out. */
 export function hiddenEdges(view: TabBarView): { leading: boolean; trailing: boolean } {
   return { leading: view.offset > VIEW_TOLERANCE, trailing: view.offset < maxOffset(view) - VIEW_TOLERANCE };
+}
+
+/** The tabs whose leading slot, the place of the unread count, is out of view or all but lost in the fade. A dragged tab is judged by where it is held. */
+export function tabsHidingCount(view: TabBarView, drag: TabDrag | null): string[] {
+  const { leading, trailing } = hiddenEdges(view);
+  return view.tabs
+    .filter((tab) => {
+      const left = (tab.id === drag?.id ? draggedTabLeft(view, drag) : tab.left) - view.offset;
+      return (leading && left + LEADING_SLOT.start < FADED_MARGIN) || (trailing && left + LEADING_SLOT.end > view.viewport - FADED_MARGIN);
+    })
+    .map((tab) => tab.id);
 }
 
 /** The nearest offset that shows the tab in full, provided it fits, with a margin beside it where there is more to scroll to. */

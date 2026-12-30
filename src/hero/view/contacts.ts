@@ -3,7 +3,18 @@ import type { Contact, Conversation, Group, HeroState, Presence, Room } from '..
 import { divider, isKey, titlebar, windowClass } from './chrome';
 import { escapeHtml } from './escape';
 import { icon } from './icons';
-import { activityIndicator, avatar, displayedPresence, isInRooms, menuClass, menuItemClass, emojiText, participantCaption, presenceDot } from './shared';
+import {
+  activityIndicator,
+  avatar,
+  displayedPresence,
+  isInRooms,
+  menuClass,
+  menuItemClass,
+  menuSeparatorClass,
+  emojiText,
+  participantCaption,
+  presenceDot,
+} from './shared';
 import { tw } from './tw';
 
 export const SELECTABLE_PRESENCES: Presence[] = ['available', 'away', 'xa', 'dnd', 'offline'];
@@ -27,7 +38,7 @@ export function renderStatusMenu(state: HeroState): string {
         ${presence === state.ownPresence ? icon('checkmarkMenu', tw`absolute left-1.5`) : ''}${presenceDot(presence)}<span>${escapeHtml(PRESENCE_LABELS[presence])}</span>
       </button>`,
   ).join('');
-  const separator = `<div class="${tw`my-[5px] mr-[11px] ml-[25px] h-px bg-menu-separator`}" role="separator"></div>`;
+  const separator = `<div class="${menuSeparatorClass} ${tw`ml-[25px]`}" role="separator"></div>`;
   const custom = `<button type="button" role="menuitem" data-action="hint" data-hint-anchor="custom-status" class="${menuItemClass} ${tw`pl-[25.5px]`}">Custom…</button>`;
   return `<div role="menu" aria-label="Status" class="${menuClass} ${tw`pointer-events-auto top-[81px] left-[23px]`}">${items}${separator}${custom}</div>`;
 }

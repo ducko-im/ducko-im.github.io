@@ -1,7 +1,7 @@
 import { TAB_BAR_INSET } from './tabs';
 import type { Avatar, Contact, Conversation, Group, HeroState, Message, Participant, Presence, Room } from './types';
 
-export const ME = { name: 'Tobias', avatar: { emoji: '🦆', gradient: ['rgb(255 219 89)', 'rgb(255 184 51)'] } satisfies Avatar };
+export const ME = { name: 'Tobias', avatar: { emoji: '🦆', hue: 'amber' } satisfies Avatar };
 
 export const DUCK_AVATAR: Avatar = ME.avatar;
 
@@ -35,17 +35,17 @@ function contact<Id extends string>(
 }
 
 const CONTACTS = [
-  contact('lena', 'Lena Fischer', 'available', 'Feeding the ducks', { emoji: '🦊', gradient: ['rgb(252 204 158)', 'rgb(250 158 107)'] }),
-  contact('jonas', 'Jonas Silva', 'away', 'At the gym', { emoji: '🐼', gradient: ['rgb(189 230 204)', 'rgb(120 199 163)'] }),
-  contact('noah', 'Noah Kim', 'offline', null, {}, '2 hours ago'),
-  contact('priya', 'Priya Nair', 'dnd', 'Deep work until 3', { emoji: '🦉', gradient: ['rgb(204 199 247)', 'rgb(148 140 230)'] }),
-  contact('marco', 'Marco Rossi', 'available', 'In code review', { emoji: '🐻', gradient: ['rgb(184 219 252)', 'rgb(107 173 242)'] }),
+  contact('lena', 'Lena Fischer', 'available', 'Feeding the ducks', { emoji: '🦊', hue: 'orange' }),
+  contact('jonas', 'Jonas Silva', 'away', 'At the gym', { emoji: '🐼', hue: 'emerald' }),
+  contact('noah', 'Noah Kim', 'offline', null, { hue: 'pink' }, '2 hours ago'),
+  contact('priya', 'Priya Nair', 'dnd', 'Deep work until 3', { emoji: '🦉', hue: 'violet' }),
+  contact('marco', 'Marco Rossi', 'available', 'In code review', { emoji: '🐻', hue: 'blue' }),
 ];
 
 const PARTICIPANTS: Participant[] = [
-  { nickname: 'Amara', color: { light: '#a23fff', dark: '#b984ff' } },
-  { nickname: 'Kai', color: { light: '#907400', dark: '#be9a00' } },
-  { nickname: 'Mateo', color: { light: '#007cc4', dark: '#1ca4ff' } },
+  { nickname: 'Amara', color: { light: '#a23fff', dark: '#b984ff' }, avatar: { hue: 'purple' } },
+  { nickname: 'Kai', color: { light: '#907400', dark: '#be9a00' }, avatar: { hue: 'yellow' } },
+  { nickname: 'Mateo', color: { light: '#007cc4', dark: '#1ca4ff' }, avatar: { hue: 'sky' } },
 ];
 
 const ROOMS = [{ id: 'pond-club', name: 'Pond Club', subject: 'Peas, not bread 🫛', participants: PARTICIPANTS }] as const satisfies readonly Room[];

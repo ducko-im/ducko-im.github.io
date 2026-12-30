@@ -90,7 +90,11 @@ function press(target: HTMLElement, key: string, init: KeyboardEventInit = {}) {
   target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init }));
 }
 
-beforeEach(() => vi.useFakeTimers());
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(1440);
+  vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(900);
+});
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
@@ -216,6 +220,34 @@ describe('clicks', () => {
     expect(menu.style.left).toBe('380px');
   });
 
+  // The window is drawn at half size here too, so 20 px past the edge are 40 px in the layout, and the margin adds 6.
+  it.each([
+    ['a message', ownBubble, '[role="menu"][aria-label="Message"]'],
+    ['a tab', '[data-tab="marco"]', '[role="menu"][aria-label="Tab"]'],
+  ])('moves the menu of %s onto the screen as it opens and when a size changes, but not when the page has scrolled', (_, selector, menu) => {
+    const { $, resize } = mount({ reducedMotion: true });
+    layout($('[data-region="context-menu"]'), { left: 1100, top: 600, width: 250, height: 225 }, 500);
+    layout($(selector), { left: 1300, top: 800, width: 40, height: 20 });
+    let bottom = 920;
+    const measure = HTMLElement.prototype.getBoundingClientRect;
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      return this.matches(menu) ? DOMRect.fromRect({ x: 1410, y: bottom - 60, width: 50, height: 60 }) : measure.call(this);
+    });
+    $(selector).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 1310, clientY: 805 }));
+    const placed = [`${420 - 46}px`, `${410 - 5.5 - 46}px`];
+    expect([$(menu).style.left, $(menu).style.top]).toEqual(placed);
+    bottom = 1000;
+    resize($('[data-region="timeline"]'));
+    expect([$(menu).style.left, $(menu).style.top]).toEqual(placed);
+    vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(1100);
+    window.dispatchEvent(new Event('resize'));
+    expect($(menu).style.top).toBe('404.5px');
+    Object.defineProperty($(menu), 'offsetHeight', { value: 80 });
+    bottom = 1110;
+    resize($('[data-region="timeline"]'));
+    expect($(menu).style.top).toBe(`${404.5 - 26}px`);
+  });
+
   it('closes an open menu on a click outside the hero', () => {
     const { $ } = mount({ reducedMotion: true });
     $('[data-action="status-menu"]').click();
@@ -280,6 +312,20 @@ describe('a tab bar that scrolls', () => {
     expect($('[data-tab="pond-club"]').getAttribute('aria-selected')).toBe('true');
   });
 
+  it('counts the unread messages of the tabs scrolled out of view on the overflow button', () => {
+    const { $, scrollTo } = mountScrolling();
+    const count = () => $('[data-hidden-unread]').textContent;
+    const pondClub = $('[data-tab="pond-club"] [data-unread]').textContent;
+    expect(count()).toBe(pondClub);
+    const badge = $('[data-hidden-unread]').firstChild;
+    scrollTo(1);
+    expect($('[data-hidden-unread]').firstChild).toBe(badge);
+    scrollTo(132);
+    expect(count()).toBe('');
+    scrollTo(0);
+    expect(count()).toBe(pondClub);
+  });
+
   /** Drags with the mouse from an element at 180, 56 px into Marco's tab, and clicks there as a browser does on release. */
   function drag({ $, strip }: ReturnType<typeof mountScrolling>, selector: string, to: number) {
     $('[data-region="tabs"]').setPointerCapture = () => {};
@@ -312,6 +358,46 @@ describe('a tab bar that scrolls', () => {
     expect(strip().scrollLeft).toBe(100);
     click($('[data-tab="lena"] [data-action="activate-tab"]'));
     expect(strip().scrollLeft).toBe(0);
+  });
+});
+
+describe('the menu of a tab', () => {
+  const marco = '[data-tab="marco"] [data-action="activate-tab"]';
+  const menu = '[role="menu"][aria-label="Tab"]';
+  const tabs = ($: ReturnType<typeof mount>['$']) =>
+    [...$('[aria-label="Conversations"]').querySelectorAll<HTMLElement>('[data-tab]')].map((tab) => tab.dataset.tab);
+
+  it.each([
+    ['close-tab', '', ['lena', 'pond-club']],
+    ['move-tab', '[data-index="0"]', ['marco', 'lena', 'pond-club']],
+    ['move-tab', '[data-index="2"]', ['lena', 'pond-club', 'marco']],
+  ])('opens on a right-click and does %s%s without selecting the tab', (action, index, expected) => {
+    const { $ } = mount({ reducedMotion: true });
+    const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+    $(marco).dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    click($(`${menu} [data-action="${action}"]${index}`));
+    expect(tabs($)).toEqual(expected);
+    expect($(menu)).toBeNull();
+    expect($('[data-tab="lena"]').getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('opens on a long press, and lifting the finger clicks nothing', () => {
+    const { $ } = mount({ reducedMotion: true });
+    /** Whether the hero keeps the browser from turning the touch into a click. */
+    const touch = (duration: number) => {
+      pointerDown($(marco), 'touch');
+      vi.advanceTimersByTime(duration);
+      const end = new Event('touchend', { bubbles: true, cancelable: true });
+      $(marco).dispatchEvent(end);
+      $(marco).dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerType: 'touch' }));
+      return end.defaultPrevented;
+    };
+    expect(touch(100)).toBe(false);
+    expect($(menu)).toBeNull();
+    expect(touch(500)).toBe(true);
+    expect($(menu)).not.toBeNull();
+    expect(touch(100)).toBe(false);
   });
 });
 

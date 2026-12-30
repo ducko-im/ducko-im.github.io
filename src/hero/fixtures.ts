@@ -3,7 +3,7 @@ import { isAction } from './commands';
 import { EMPTY_INPUT, FIXTURE_NOW, initialState } from './data';
 import { popoverAt, withReaction } from './reactions';
 import { TAB_BAR_INSET } from './tabs';
-import type { Contact, Conversation, Group, HeroState, Message, MessageStatus, Participant, Presence, Reaction, Room } from './types';
+import type { Avatar, Contact, Conversation, Group, HeroState, Message, MessageStatus, Participant, Presence, Reaction, Room } from './types';
 
 /** The `content.json` contract version these fixtures read. */
 export const CONTENT_VERSION = 1;
@@ -78,14 +78,23 @@ const DEFAULTS: Required<Omit<ContentState, 'key'>> = {
   menu: null,
 };
 
+/** The avatars of the content's contacts who aren't in the hero's roster. */
+const CONTACT_AVATARS: Record<string, Avatar> = {
+  mia: { emoji: '🐱', hue: 'pink' },
+  sofia: { emoji: '🐧', hue: 'cyan' },
+  daniel: { hue: 'yellow' },
+  emma: { hue: 'orange' },
+};
+
 /**
- * Ducko's `Color.forNickname` for the content's room occupants (XEP-0392 hue, HSLuv saturation 100, lightness 50 in
- * light and 65 in dark), computed once by running Ducko's `ConsistentColorHue` and `HSLuvColor`.
+ * The content's room occupants. `color` is Ducko's `Color.forNickname` (XEP-0392 hue, HSLuv saturation 100, lightness 50
+ * in light and 65 in dark), computed once by running Ducko's `ConsistentColorHue` and `HSLuvColor`.
+ * The avatar has the hue of Ducko's `AvatarColors.all` nearest to the nickname's.
  */
-const OCCUPANT_COLORS: Record<string, Participant['color']> = {
-  Lena: { light: '#b22bff', dark: '#c47fff' },
-  Marco: { light: '#827900', dark: '#aba100' },
-  Priya: { light: '#887700', dark: '#b39e00' },
+const OCCUPANTS: Record<string, Omit<Participant, 'nickname'>> = {
+  Lena: { color: { light: '#b22bff', dark: '#c47fff' }, avatar: { hue: 'purple' } },
+  Marco: { color: { light: '#827900', dark: '#aba100' }, avatar: { hue: 'yellow' } },
+  Priya: { color: { light: '#887700', dark: '#b39e00' }, avatar: { hue: 'yellow' } },
 };
 
 function resolve<T>(value: T | undefined, reference: string): T {
@@ -128,9 +137,9 @@ function room(content: Content, key: string): Room {
     `room ${key}`,
   );
   const participants = occupants.map(({ nick }) => {
-    const color = OCCUPANT_COLORS[nick];
-    if (!color) throw new Error(`No nickname color for occupant ${nick}: add it to OCCUPANT_COLORS`);
-    return { nickname: nick, color };
+    const occupant = OCCUPANTS[nick];
+    if (!occupant) throw new Error(`No colors for occupant ${nick}: add them to OCCUPANTS`);
+    return { nickname: nick, ...occupant };
   });
   return { id: key, name, subject, participants };
 }
@@ -171,10 +180,11 @@ export function stateFor(id: string, content: Content, chatWidth: number): HeroS
 
   const base = initialState(FIXTURE_NOW, { locale: locale.replace('_', '-'), timeZone });
   const contacts: Record<string, Contact> = Object.fromEntries(
-    content.contacts.map((c) => [
-      c.localpart,
-      { id: c.localpart, name: c.name, presence: c.show ?? 'available', status: c.status, lastSeen: null, avatar: base.contacts[c.localpart]?.avatar ?? {} },
-    ]),
+    content.contacts.map((c) => {
+      const avatar = base.contacts[c.localpart]?.avatar ?? CONTACT_AVATARS[c.localpart];
+      if (!avatar) throw new Error(`No avatar for contact ${c.localpart}: add it to CONTACT_AVATARS`);
+      return [c.localpart, { id: c.localpart, name: c.name, presence: c.show ?? 'available', status: c.status, lastSeen: null, avatar }];
+    }),
   );
   const rooms = spec.rooms.map((key) => room(content, key));
   const conversations: Record<string, Conversation> = {};

@@ -15,7 +15,7 @@ const ROOM_REACTION_GAP_MS = 700;
 const CONTACT_REACTION_GAP_MS = 4000;
 /** How long the cast waits for the visitor to finish reacting. */
 const REACTION_ANSWER_DELAY_MS = 1000;
-/** Nothing open at a message, as after the conversation changes. */
+/** No context menu, popover or tapped message, as after the conversation changes. */
 const NOTHING_OPEN: Pick<HeroState, 'contextMenu' | 'popover' | 'tappedMessageId'> = { contextMenu: null, popover: null, tappedMessageId: null };
 
 function patchConversation(state: HeroState, id: string, fn: (conversation: Conversation) => Conversation): HeroState {
@@ -606,8 +606,12 @@ export function createEngine(store: Store<HeroState>, timers: Timers, { random =
       update((s) => (s.openMenu === null && s.contextMenu === null && s.popover === null ? s : { ...s, openMenu: null, contextMenu: null, popover: null }));
     },
 
-    openContextMenu(messageId: string, { fromBar = false } = {}) {
+    openMessageMenu(messageId: string, { fromBar = false } = {}) {
       if (activeMessage(messageId)) update((s) => ({ ...s, ...NOTHING_OPEN, contextMenu: { messageId, fromBar }, openMenu: null }));
+    },
+
+    openTabMenu(tabId: string) {
+      update((s) => (s.openTabs.includes(tabId) ? { ...s, ...NOTHING_OPEN, contextMenu: { tabId }, openMenu: null } : s));
     },
 
     setFrontWindow(frontWindow: HeroWindow) {

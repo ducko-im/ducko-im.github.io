@@ -19,10 +19,12 @@ import {
   displayedPresence,
   menuClass,
   menuItemClass,
+  menuSeparatorClass,
   emojiText,
   nicknameStyle,
-  participantAvatar,
   participantCaption,
+  unreadBadge,
+  unreadDescription,
 } from './shared';
 import { renderBar, renderChips, renderPopover, renderQuote, renderReplyBar } from './reactions';
 import type { symbols } from './symbols';
@@ -146,16 +148,32 @@ function renderReserve({ edited, time, delivery }: MetadataPieces): string {
 /** The open context menu, drawn in a layer over the chat window so it can reach past the window's edge, as Ducko's does. */
 export function renderContextMenu(state: HeroState): string {
   const { contextMenu } = state;
-  const message = contextMenu && activeMessage(state, contextMenu.messageId);
+  if (!contextMenu) return '';
+  if ('tabId' in contextMenu) return renderTabMenu(state, contextMenu.tabId);
+  const message = activeMessage(state, contextMenu.messageId);
   if (!message) return '';
-  const item = (label: string, attrs: string) => `<button type="button" role="menuitem" ${attrs} class="${menuItemClass}">${label}</button>`;
   const { fromBar } = contextMenu;
-  const items = [item('Copy', 'data-action="hint" data-hint-anchor="copy"')];
-  if (!fromBar) items.push(item('Reply', `data-action="start-reply" data-id="${message.id}"`));
-  if (!fromBar && canReact(state)) items.push(item('React…', `data-action="open-picker" data-id="${message.id}"`));
+  const items = [menuItem('Copy', 'data-action="hint" data-hint-anchor="copy"')];
+  if (!fromBar) items.push(menuItem('Reply', `data-action="start-reply" data-id="${message.id}"`));
+  if (!fromBar && canReact(state)) items.push(menuItem('React…', `data-action="open-picker" data-id="${message.id}"`));
   if (message.direction === 'out')
-    items.push(item('Edit', `data-action="start-edit" data-id="${message.id}"`), item('Retract', 'data-action="hint" data-hint-anchor="retract"'));
+    items.push(menuItem('Edit', `data-action="start-edit" data-id="${message.id}"`), menuItem('Retract', 'data-action="hint" data-hint-anchor="retract"'));
   return `<div role="menu" aria-label="Message" data-anchor="${message.id}" ${fromBar ? 'data-from-bar' : ''} class="${menuClass} ${tw`pointer-events-auto`}">${items.join('')}</div>`;
+}
+
+function menuItem(label: string, attrs: string): string {
+  return `<button type="button" role="menuitem" ${attrs} class="${menuItemClass}">${label}</button>`;
+}
+
+/** As in Ducko, a move the tab can't make is left out rather than disabled. */
+function renderTabMenu({ openTabs }: HeroState, id: string): string {
+  const index = openTabs.indexOf(id);
+  const move = (label: string, to: number) => menuItem(label, `data-action="move-tab" data-id="${id}" data-index="${to}"`);
+  const items = [menuItem('Close Tab', `data-action="close-tab" data-id="${id}"`)];
+  if (openTabs.length > 1) items.push(`<div class="${menuSeparatorClass} ${tw`ml-[11px]`}" role="separator"></div>`);
+  if (index > 0) items.push(move('Move Tab Left', index - 1));
+  if (index < openTabs.length - 1) items.push(move('Move Tab Right', index + 1));
+  return `<div role="menu" aria-label="Tab" class="${menuClass} ${tw`pointer-events-auto`}">${items.join('')}</div>`;
 }
 
 /**
@@ -234,7 +252,7 @@ function renderSenderAvatar(state: HeroState, conversation: Conversation, row: T
     return avatar(contact.avatar, contact.name, 32, state.duckMode);
   }
   const participant = state.rooms[conversation.id].participants.find((p) => p.nickname === row.message.sender)!;
-  return participantAvatar(participant, 32, state.duckMode);
+  return avatar(participant.avatar, participant.nickname, 32, state.duckMode);
 }
 
 function renderRow(state: HeroState, conversation: Conversation, row: TimelineRow): string {
@@ -301,21 +319,33 @@ function renderTab(state: HeroState, id: string): string {
 
 function renderOverflowMenu(state: HeroState): string {
   const items = state.overflowTabs
-    .map(
-      (id) =>
-        `<button type="button" role="menuitem" data-action="activate-tab" data-id="${id}" class="${menuItemClass}">${escapeHtml(conversationName(state, id))}</button>`,
-    )
+    .map((id) => {
+      const { unread } = state.conversations[id];
+      const count =
+        unread > 0
+          ? `<span class="${tw`ml-auto pl-4`}"><span class="${tw`grid h-4 min-w-[22px] place-items-center rounded-full bg-label/10 px-1.5 text-[11px] leading-none font-semibold`}" role="img" aria-label="${unreadDescription(unread)}">${unread}</span></span>`
+          : '';
+      return menuItem(`${escapeHtml(conversationName(state, id))}${count}`, `data-action="activate-tab" data-id="${id}"`);
+    })
     .join('');
-  return `<div role="menu" aria-label="More tabs" class="${menuClass} ${tw`right-0 bottom-full mb-1`}">${items}</div>`;
+  return `<div role="menu" aria-label="More tabs" class="${menuClass} ${tw`right-1 bottom-full mb-1`}">${items}</div>`;
 }
 
-/** Rendered at the leading end, where a bar that scrolls fades out at its trailing edge. The client scrolls it and moves the fades. */
+/** The red count on the overflow button: the unread messages of the tabs in `hidden`. */
+export function renderHiddenUnread(state: HeroState, hidden: string[]): string {
+  const unread = hidden.reduce((sum, id) => sum + state.conversations[id].unread, 0);
+  if (unread === 0) return '';
+  return unreadBadge(unread, tw`pointer-events-none absolute -top-[3px] left-[19px] h-3.5 min-w-3.5 px-[3px]`);
+}
+
+/** Rendered at the leading end, where a bar that scrolls fades out at its trailing edge. The client scrolls it, moves the fades and fills in the hidden tabs' unread count. */
 export function renderTabs(state: HeroState): string {
   const scrolls = tabBarScrolls(state.tabBarWidth, state.openTabs.length);
   const scrolling = tw`[scrollbar-width:none] overflow-x-auto overscroll-x-contain [mask-image:linear-gradient(to_right,var(--fade-leading,#000),#000_22px,#000_calc(100%-22px),var(--fade-trailing,#000))] *:shrink-0`;
   // With its padding, the overflow button takes the 30 px Ducko reserves for it.
-  const overflowControl = `<span class="${tw`relative pl-2`}">
+  const overflowControl = `<span class="${tw`relative px-1`}">
       <button type="button" data-action="overflow-menu" aria-haspopup="menu" aria-expanded="${state.openMenu === 'overflow'}" aria-label="More tabs" class="${tw`grid size-[22px] place-items-center text-label`}">${icon('chevronDownOverflow')}</button>
+      <span data-hidden-unread></span>
       ${state.openMenu === 'overflow' ? renderOverflowMenu(state) : ''}
     </span>`;
   return `<div role="tablist" aria-label="Conversations" ${scrolls ? 'style="--fade-trailing: transparent"' : ''} class="${tw`relative flex h-full min-w-0 flex-1 items-center gap-1`} ${scrolls ? scrolling : ''}">${state.openTabs.map((id) => renderTab(state, id)).join('')}</div>${scrolls ? overflowControl : ''}`;

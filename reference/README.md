@@ -29,13 +29,16 @@ These are the accepted differences from the real app. Any other difference the l
 - **Context menu position.** In the lab, the message context menu can sit up to 1 pt left of the capture's. The captures open it at the center of the message's text, whose width AppKit rounds up, and the browser keeps the text's width fractional.
 - **Tab places.** Ducko rounds each tab's width up to a whole point, and the browser keeps the name's fractional width. The difference adds up along the bar, to 2 pt at the fifth tab.
 - **Emoji panel.** More Emoji in the reaction picker opens a panel of the site's own with a few dozen emoji. Ducko opens the emoji panel of macOS, which a page can't.
+- **Tabs by touch.** In Ducko, holding a tab and then dragging it with a finger moves it, and the selected tab shows its close button while the window is used by touch. The hero has only the menu, which a long press opens.
 - **No reactions while offline.** In a one-to-one chat, Ducko offers React while offline and then shows an error. The hero offers it only while the visitor is online.
 - **No save error.** An edit in the hero can't fail, so it never shows the red one-line caption Ducko puts beside Cancel and Save when a correction fails.
 
 ## Not yet compared
 
+No capture shows a tab's menu, the red count on the tab bar's overflow button or the counts in that button's menu. They follow Ducko's source and pictures from its smoke tests.
+
 No motion is compared yet, because the ducko repo's reference mode can't record clips. `motion.json` lists the clips to record.
 
 The motion Ducko's source defines is ported as is: the Contacts window's resize with its row slide (AppKit's 0.2 s per 150 pt, ease-in-out), the group chevron (0.2 s) and the tabs gliding to a new place (0.2 s, ease-in-out). When a tab closes, the others take its space at once. The clips will check it all.
 
-macOS draws the rest, and Ducko's source says nothing about it: menus and popovers opening and closing, the Dock bounce and badge, window activation, and the chat window opening and closing. The clips are what that motion will be tuned against. None covers the emoji picker or the list of reactions yet.
+macOS draws the rest, and Ducko's source says nothing about it: menus and popovers opening and closing, the Dock bounce and badge, window activation, and the chat window opening and closing. The clips are what that motion will be tuned against. None covers the emoji picker, the list of reactions or a tab's menu yet.

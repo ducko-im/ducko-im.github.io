@@ -3,7 +3,7 @@ import { initialState } from './data';
 import { createEngine } from './engine';
 import { createIntro, introState } from './intro';
 import { morph } from './morph';
-import { type BubblePoint, layerScale, placeContextMenu, placePopover, pointInBubble } from './placement';
+import { type AnchorPoint, layerScale, contextMenuSizes, placeContextMenu, placePopover, pointIn, shiftOntoScreen } from './placement';
 import { isListingAt, isPickingAt } from './reactions';
 import { createAmbient } from './scheduler';
 import { createStore } from './store';
@@ -11,11 +11,11 @@ import { TAB_BAR_INSET } from './tabs';
 import { createTabStrip } from './tabStrip';
 import { createTimers } from './timers';
 import type { HeroState, HeroWindow } from './types';
-import { renderChatHeader, renderContextMenu, renderTabs, renderTimeline } from './view/chat';
+import { renderChatHeader, renderContextMenu, renderHiddenUnread, renderTabs, renderTimeline } from './view/chat';
 import { renderTitlebar } from './view/chrome';
 import { SELECTABLE_PRESENCES, contactsWindowHeight, renderContactsList, renderStatusHeader, renderStatusMenu } from './view/contacts';
 import { renderPopover, renderReplyBar } from './view/reactions';
-import { activeConversation, composerView, totalUnread } from './view/shared';
+import { activeConversation, composerView, messageMenuAt, totalUnread } from './view/shared';
 import { tw } from './view/tw';
 
 const REGIONS: [name: string, render: (state: HeroState) => string][] = [
@@ -93,6 +93,7 @@ export function startHero(hero: HTMLElement) {
     reducedMotion: () => reducedMotion.matches,
     moveTab: engine.moveTab,
     onDragStart: takeKeyByDrag,
+    renderHiddenUnread: (hidden) => renderHiddenUnread(store.getState(), hidden),
   });
   const painted = new Map<string, string>();
   // Each group's latest slide, so a toggle that interrupts one continues from the height its rows reached.
@@ -104,9 +105,12 @@ export function startHero(hero: HTMLElement) {
   let viewed = false;
   // Whether the last click or tab drag was in a window, so the windows have the keyboard rather than the rest of the page.
   let windowsHaveKeyboard = false;
-  let menuPoint: BubblePoint | undefined;
+  let menuPoint: AnchorPoint | undefined;
+  let menuShift: AnchorPoint | undefined;
+  // What `menuShift` was found for.
+  let menuSizes: string | undefined;
   // The middle of the top of "+N" as it opened the list of all reactions.
-  let listPoint: BubblePoint | undefined;
+  let listPoint: AnchorPoint | undefined;
   // The control in the transcript that opened a menu or popover from the keyboard. `paint` gives it the focus back as that closes.
   let keyboardOpener: ControlData | null = null;
   // Whether the newest message was in view as the transcript last scrolled.
@@ -221,11 +225,19 @@ export function startHero(hero: HTMLElement) {
   }
 
   function placeMenus() {
-    placeContextMenu(regions.get('context-menu')!, menuPoint);
+    const layer = regions.get('context-menu')!;
+    const sizes = contextMenuSizes(layer);
+    // Moved onto the screen as it opens, and again only when it or the screen changes size, so a page scroll doesn't move it.
+    if (sizes !== menuSizes) {
+      menuSizes = sizes;
+      placeContextMenu(layer, menuPoint);
+      menuShift = shiftOntoScreen(layer);
+    }
+    placeContextMenu(layer, menuPoint, menuShift);
     placePopover(regions.get('popover')!, listPoint);
   }
 
-  const isOpenAtMessage = (state: HeroState | null) => !!state && (state.contextMenu !== null || state.popover !== null);
+  const isOpenAtMessage = (state: HeroState | null) => !!state && ((state.contextMenu !== null && 'messageId' in state.contextMenu) || state.popover !== null);
 
   const newestMessageId = (state: HeroState) => activeConversation(state)?.messages.at(-1)?.id;
 
@@ -422,17 +434,25 @@ export function startHero(hero: HTMLElement) {
         engine.activateTab(id);
         return focusComposer();
       case 'close-tab':
+        engine.closeMenus();
         return engine.closeTab(id);
+      case 'move-tab':
+        engine.closeMenus();
+        return engine.moveTab(id, Number(target.dataset.index));
       case 'close-chat-window':
         return engine.closeChatWindow();
       case 'open-picker':
         return toggleAtMessage(isPickingAt(state, id), () => engine.openPicker(id), target, event);
       case 'bar-menu':
-        menuPoint = undefined;
-        return toggleAtMessage(state.contextMenu?.messageId === id, () => engine.openContextMenu(id, { fromBar: true }), target, event);
+        return toggleAtMessage(
+          messageMenuAt(state, id) !== null,
+          () => openMenuAt(undefined, () => engine.openMessageMenu(id, { fromBar: true })),
+          target,
+          event,
+        );
       case 'list-reactions': {
         const { left, width, top } = target.getBoundingClientRect();
-        listPoint = pointInBubble(regions.get('popover')!, timeline.querySelector<HTMLElement>(`[data-bubble][data-id="${id}"]`)!, left + width / 2, top);
+        listPoint = pointIn(regions.get('popover')!, timeline.querySelector<HTMLElement>(`[data-bubble][data-id="${id}"]`)!, left + width / 2, top);
         return toggleAtMessage(isListingAt(state, id), () => engine.listReactions(id), target, event);
       }
       case 'more-emoji':
@@ -511,17 +531,28 @@ export function startHero(hero: HTMLElement) {
     engine.closeMenus();
   });
 
-  function openContextMenu(bubble: HTMLElement, clientX: number, clientY: number) {
-    menuPoint = pointInBubble(regions.get('context-menu')!, bubble, clientX, clientY);
+  function openMenuAt(point: AnchorPoint | undefined, open: () => void) {
+    menuPoint = point;
+    menuSizes = undefined;
+    open();
+  }
+
+  const menuAnchorOf = (event: Event) => (event.target as HTMLElement).closest<HTMLElement>('[data-bubble], [data-tab]');
+
+  function openContextMenu(anchor: HTMLElement, clientX: number, clientY: number) {
+    const layer = regions.get('context-menu')!;
+    const { id, tab } = anchor.dataset;
     keyboardOpener = null;
-    engine.openContextMenu(bubble.dataset.id!);
+    // The tab bar can scroll under an open menu, which stays where it is.
+    if (tab) openMenuAt(pointIn(layer, layer, clientX, clientY), () => engine.openTabMenu(tab));
+    else openMenuAt(pointIn(layer, anchor, clientX, clientY), () => engine.openMessageMenu(id!));
   }
 
   deck.addEventListener('contextmenu', (event) => {
-    const bubble = (event.target as HTMLElement).closest<HTMLElement>('[data-bubble]');
-    if (!bubble) return;
-    event.preventDefault();
-    openContextMenu(bubble, event.clientX, event.clientY);
+    const anchor = menuAnchorOf(event);
+    // On a touch screen, the browser's own long press can follow the hero's and land on the menu it just opened.
+    if (anchor || (event.target as HTMLElement).closest('[role="menu"]')) event.preventDefault();
+    if (anchor) openContextMenu(anchor, event.clientX, event.clientY);
   });
 
   function hasTranscriptSelection(): boolean {
@@ -551,13 +582,23 @@ export function startHero(hero: HTMLElement) {
   });
 
   let longPress: ReturnType<typeof setTimeout> | undefined;
+  let longPressOpenedMenu = false;
   deck.addEventListener('pointerdown', (event) => {
     lastPointerType = event.pointerType;
-    const bubble = (event.target as HTMLElement).closest<HTMLElement>('[data-bubble]');
     if (event.pointerType === 'touch') {
-      if (bubble) longPress = setTimeout(() => openContextMenu(bubble, event.clientX, event.clientY), LONG_PRESS_MS);
+      const anchor = menuAnchorOf(event);
+      if (!anchor) return;
+      longPressOpenedMenu = false;
+      longPress = setTimeout(() => {
+        longPressOpenedMenu = true;
+        openContextMenu(anchor, event.clientX, event.clientY);
+      }, LONG_PRESS_MS);
+      // Lifting the finger would otherwise click what is under it, which can be an item of the menu just opened. Heard on
+      // the target itself, since a repaint can detach it and its events then no longer reach the deck.
+      event.target!.addEventListener('touchend', (end) => longPressOpenedMenu && end.preventDefault(), { once: true });
       return;
     }
+    const bubble = (event.target as HTMLElement).closest<HTMLElement>('[data-bubble]');
     // A selection a press outside the transcript kept stays drawn: its bubble stays selectable.
     if (!timeline.contains(event.target as Node) && hasTranscriptSelection()) return;
     // As in Ducko, a message's text is selectable within its own bubble: only the pressed bubble takes a selection.
@@ -703,6 +744,7 @@ export function startHero(hero: HTMLElement) {
     const sideBySide = getComputedStyle(frame.parentElement!).display === 'grid';
     const heightScale = sideBySide ? frame.clientHeight / deck.offsetHeight : 1;
     hero.style.setProperty('--hero-scale', String(Math.min(1, frame.clientWidth / deck.offsetWidth, heightScale)));
+    placeMenus();
   }
   new ResizeObserver(fit).observe(frame);
   // Stacked, a new scale resizes the frame, so setting it only from the observer's callback trips the ResizeObserver loop

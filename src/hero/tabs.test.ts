@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { draggedTabIndex, draggedTabLeft, edgeStep, hiddenEdges, revealOffset, startTabDrag, type TabBarView, tabBarScrolls, tabsNotFullyInView } from './tabs';
+import {
+  draggedTabIndex,
+  draggedTabLeft,
+  edgeStep,
+  hiddenEdges,
+  revealOffset,
+  startTabDrag,
+  type TabBarView,
+  tabBarScrolls,
+  tabsHidingCount,
+  tabsNotFullyInView,
+} from './tabs';
 
 describe('tabBarScrolls', () => {
   it.each([
@@ -29,6 +40,22 @@ describe('a scrolled tab bar', () => {
   ])('at %f hides the tabs %s, leading %s, trailing %s', (offset, hidden, leading, trailing) => {
     expect(tabsNotFullyInView(six(offset)).join('')).toBe(hidden);
     expect(hiddenEdges(six(offset))).toEqual({ leading, trailing });
+  });
+
+  it.each([
+    [0, 'def'],
+    [2, 'adef'],
+    [26, 'adef'],
+    [27, 'aef'],
+    [312, 'abc'],
+  ])('at %i hides the unread counts of the tabs %s', (offset, hidden) => {
+    expect(tabsHidingCount(six(offset), null).join('')).toBe(hidden);
+  });
+
+  it('counts a dragged tab where it is held', () => {
+    const held = { ...startTabDrag(six(0), 'c', 230)!, pointerX: 500 };
+    expect(tabsHidingCount(six(0), held).join('')).toBe('def');
+    expect(tabsHidingCount(six(110), held).join('')).toBe('abef');
   });
 
   it.each([

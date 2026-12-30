@@ -45,7 +45,7 @@ Then run each of these that applies:
 - **The panel reports an unsupported `content.json` version.** Rework `stateFor` in `src/hero/fixtures.ts` for the new contract (the `content.json` table in the ducko skill) and raise `CONTENT_VERSION`.
 - **The `contacts-key` capture's width, or the `chat-key` capture's width or height, differs from `WINDOW_SIZES` in `src/hero/data.ts`** (compare the `size` in `capture.json`, in points). Adopt the widths and the chat height. The Contacts height is not taken from the capture: the hero fits it to its own roster with `contactsWindowHeight` in `src/hero/view/contacts.ts`. Then run the live-page check from Step 5.
 
-A state whose content no longer resolves shows its error on its `/lab/` card instead of a window. Fix the mapping in `stateFor`, or the ducko repo's `content.json` when the error names a time zone or a missing state entry.
+A state whose content no longer resolves shows its error on its `/lab/` card instead of a window. Fix the mapping in `stateFor`, or the ducko repo's `content.json` when the error names a time zone or a missing state entry. When it names a contact's avatar or an occupant's colors, add them to `CONTACT_AVATARS` or `OCCUPANTS` in `src/hero/fixtures.ts`, as `CLAUDE.md` describes under "Window tokens and appearance".
 
 ## Step 5: Tune
 
@@ -58,7 +58,7 @@ Allowed edits:
 - the icon table in [symbols.swift](scripts/symbols.swift), never the `src/hero/view/symbols.ts` it generates
 - the badge in `src/components/DockIcon.astro`, which the live hero shares
 - `src/hero/placement.ts`, for a menu's lift and the position it takes when no pointer opened it, as in the lab, for the offset of the menu the bar's "…" opens, and for a popover's arrow and its distance from its anchor
-- `src/hero/fixtures.ts` and `types.ts`, only to map `content.json` fields; a difference in what a state shows goes to the ducko repo's `content.json` and a recapture
+- `src/hero/fixtures.ts` and `types.ts`, only to map `content.json` fields and to hold the avatars and occupant colors it doesn't carry; a difference in what a state shows goes to the ducko repo's `content.json` and a recapture
 - `src/hero/data.ts`, for the live hero's own roster and copy
 - `WINDOW_SIZES`, only under Step 4's size condition
 
@@ -89,6 +89,7 @@ Read the `zoom` image for shapes and glyphs, and `boxes`, `scan` and `color` for
 - A box laid out at a half-point position can also land half a point off in the screenshot. To correct a half-point offset, first read where the layout puts the element with `agent-browser eval`: its `getBoundingClientRect()` minus that of `[data-pair=<appearance>] [data-web]`, the region `shoot.sh` captures. When that position already matches the capture, the offset is rasterization, so leave it. Otherwise fix the layout.
 - Fractional border widths don't draw as written: borders of 1.25, 1.5 and 1.75 px all measured like 1 px in the 2x screenshots. For a stroke weight in between, draw the stroke as an inset ring (`inset-ring-[1.5px]`), which is a box-shadow and draws at its written width.
 - Sample system colors from the captures. macOS changes them between releases.
+- SwiftUI blends the colors of a gradient in Oklab, as Tailwind's `bg-linear-*` does by default. A gradient drawn into a picture, such as an emoji avatar's, blends in sRGB (`bg-linear-to-b/srgb`).
 - After changing the height of anything above the Contacts list (the title bar and divider in `chrome.ts`, which the chat window shares, or the status header), a group header or a row, update the matching height constant at the top of `src/hero/view/contacts.ts`, or the live window clips or scrolls its list. A changed row height fails `pnpm test` until the row height in the `contactsWindowHeight` test matches again. A changed title bar height also moves the status menu's `top` offset in `renderStatusMenu`.
 - Judge a menu's fill only where it lies over its window. Past the window edge, the captured glass shows the capture VM's wallpaper.
 - The captures open a menu that appears at the pointer, such as the message context menu, at a fixed position, here the center of the bubble's text. Keep that position the lab's default only, and let the live hero follow the visitor's pointer as the app does, so matching a capture never changes how the live hero responds.
@@ -111,6 +112,8 @@ The edits also change the live hero. Before sign-off, check the live page `/` in
 
 ## Step 6: Sign Off
 
+When the app's new look also shows in the pictures under `public/screenshots/`, retake them first, as `<ducko>/Skills/demo-screenshots/SKILL.md` describes under "The Website's Listing Pictures". Name their files in the output below, and ask in the first question whether they look right too.
+
 Output as text: the `/lab/` URL, the validation result, the states Step 2 listed, and the open deviations with what differs in each. Name the entries under "Known deviations" in `reference/README.md` that still apply.
 
 Ask Tobias for two checks in Safari:
@@ -131,6 +134,6 @@ Then use `AskUserQuestion`: one question whether all states pass (approve all, o
 
 ## Extending the Manifest
 
-When the hero gains a state, or adopts a Ducko UI element the captures do not cover, add the state to `reference/states.json` and its content entry to `<ducko>/Skills/demo-screenshots/content.json`, as that skill's "Adding a State" describes. The fixture follows from the content. Map any state field `stateFor` does not handle yet, then capture and run this pass.
+When the hero gains a state, or adopts a Ducko UI element the captures do not cover, add the state to `reference/states.json` and its content entry to `<ducko>/Skills/demo-screenshots/content.json`, as that skill's "Adding a State" describes. The fixture follows from the content, except for the avatar of a new contact and the colors of a new room occupant, which go into `src/hero/fixtures.ts`. An emoji avatar also goes into `scripts/avatars.swift` beside that `content.json`, and a hue the site doesn't use yet into `AvatarHue` in `types.ts` and `AVATAR_COLORS` in `view/shared.ts`. Map any state field `stateFor` does not handle yet, then capture and run this pass.
 
-`reference/motion.json` lists the motion clips the hero needs from the real app. The ducko reference mode can't record them yet. Once it can, add a recording, measuring and sign-off step for them to this skill, and remove the "Not yet compared" section from `reference/README.md`.
+`reference/motion.json` lists the motion clips the hero needs from the real app. The ducko reference mode can't record them yet. Once it can, add a recording, measuring and sign-off step for them to this skill, and remove what `reference/README.md` says about motion under "Not yet compared".
