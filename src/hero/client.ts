@@ -1,4 +1,4 @@
-import { appIconSources } from '../lib/appIcon';
+import { appIconSources, sleepsWhenIdle } from '../lib/appIcon';
 import { initialState } from './data';
 import { createEngine } from './engine';
 import { createIntro, introState } from './intro';
@@ -10,7 +10,7 @@ import { createStore } from './store';
 import { TAB_BAR_INSET } from './tabs';
 import { createTabStrip } from './tabStrip';
 import { createTimers } from './timers';
-import type { HeroState, HeroWindow } from './types';
+import type { HeroState, HeroWindow, Presence } from './types';
 import { renderChatHeader, renderContextMenu, renderHiddenUnread, renderTabs, renderTimeline } from './view/chat';
 import { renderTitlebar } from './view/chrome';
 import { SELECTABLE_PRESENCES, contactsWindowHeight, renderContactsList, renderStatusHeader, renderStatusMenu } from './view/contacts';
@@ -33,6 +33,22 @@ const REGIONS: [name: string, render: (state: HeroState) => string][] = [
 ];
 
 const LONG_PRESS_MS = 500;
+
+/** How long the visitor gives no input before the duck falls asleep. Ducko waits five minutes. */
+const IDLE_AFTER_MS = 60_000;
+
+/** How long the duck sleeps on once the visitor is back, so they see it. Ducko looks for the user's return every second. */
+const WAKE_AFTER_MS = 1000;
+
+/**
+ * Ducko's `BubblePop`: each drop flies outward and shrinks to nothing, over its 8 frames of 40 ms. The first dash is the
+ * drops' length in `DockIcon.astro`.
+ */
+const BUBBLE_BURST: Keyframe[] = [
+  { opacity: 1, transform: 'translateX(0)', strokeDasharray: '55 100' },
+  { opacity: 1, transform: 'translateX(60px)', strokeDasharray: '0 100' },
+];
+const BUBBLE_BURST_MS = 320;
 
 const EDITOR = '[data-edit-input]';
 
@@ -103,6 +119,8 @@ export function startHero(hero: HTMLElement) {
   let lastPointerType = '';
   let onScreen = false;
   let viewed = false;
+  let duckState: 'awake' | 'asleep' | 'waking' = 'awake';
+  let lastInputAt = Date.now();
   // Whether the last click or tab drag was in a window, so the windows have the keyboard rather than the rest of the page.
   let windowsHaveKeyboard = false;
   let menuPoint: AnchorPoint | undefined;
@@ -211,6 +229,46 @@ export function startHero(hero: HTMLElement) {
     }
   }
 
+  function showFace() {
+    Object.assign(dockFace, appIconSources(store.getState().ownPresence, duckState !== 'awake'));
+  }
+
+  // With the icon's own `sizes`, the browser picks the file the icon will use.
+  function preloadFace(presence: Presence, isIdle = false) {
+    const face = new Image();
+    face.sizes = dockFace.sizes;
+    Object.assign(face, appIconSources(presence, isIdle));
+  }
+
+  // Animated through the Web Animations API, since the `animationend` of a CSS animation would bubble to the icon and cut
+  // its wiggle or bounce short.
+  function burstBubble() {
+    if (reducedMotion.matches || !sleepsWhenIdle(store.getState().ownPresence)) return;
+    for (const drop of dockIcon.querySelectorAll('[data-bubble-burst] line')) drop.animate(BUBBLE_BURST, BUBBLE_BURST_MS);
+  }
+
+  function fallAsleep() {
+    duckState = 'asleep';
+    showFace();
+  }
+
+  function wakeUp() {
+    duckState = 'awake';
+    showFace();
+    burstBubble();
+  }
+
+  function noticeVisitor() {
+    // Browsers can freeze a page in the background, and its timers with it, so the duck may have yet to fall asleep.
+    if (duckState === 'awake' && Date.now() - lastInputAt >= IDLE_AFTER_MS) fallAsleep();
+    lastInputAt = Date.now();
+    timers.cancelOwner('idle');
+    timers.schedule('idle', IDLE_AFTER_MS, fallAsleep);
+    if (duckState !== 'asleep') return;
+    duckState = 'waking';
+    timers.schedule('wake', WAKE_AFTER_MS, wakeUp);
+  }
+
   function focusControl(region: HTMLElement, { action, id, emoji }: ControlData) {
     if (!action) return;
     const selector = `[data-action="${CSS.escape(action)}"]${id ? `[data-id="${CSS.escape(id)}"]` : ''}${emoji ? `[data-emoji="${CSS.escape(emoji)}"]` : ''}`;
@@ -305,7 +363,7 @@ export function startHero(hero: HTMLElement) {
     syncComposer(state);
     if (previous && state.splash !== previous.splash) splash();
     if (!state.hint) hintBubble?.remove();
-    if (previous?.ownPresence !== state.ownPresence) Object.assign(dockFace, appIconSources(state.ownPresence));
+    if (previous?.ownPresence !== state.ownPresence) showFace();
     const unread = totalUnread(state);
     dockBadge.textContent = String(unread);
     dockBadge.hidden = unread === 0;
@@ -708,8 +766,16 @@ export function startHero(hero: HTMLElement) {
     if (event.key === 'Escape') engine.closeMenus();
   });
 
+  for (const type of ['pointermove', 'pointerdown', 'keydown', 'wheel'] as const) document.addEventListener(type, noticeVisitor);
+  noticeVisitor();
+
   ambient.setPaused('hidden', document.hidden);
-  document.addEventListener('visibilitychange', () => ambient.setPaused('hidden', document.hidden));
+  document.addEventListener('visibilitychange', () => {
+    ambient.setPaused('hidden', document.hidden);
+    // Loaded before the browser freezes the page, so the duck is seen asleep as soon as the visitor is back.
+    if (document.hidden) preloadFace(store.getState().ownPresence, true);
+    else noticeVisitor();
+  });
   new IntersectionObserver(([entry]) => {
     onScreen = entry.isIntersecting;
     ambient.setPaused('offscreen', !entry.isIntersecting);
@@ -754,11 +820,6 @@ export function startHero(hero: HTMLElement) {
 
   store.subscribe(paint);
   paint(store.getState(), null);
-  // Loaded up front, so the Dock icon's face changes along with the status. With the icon's own `sizes`, the browser picks
-  // the files the icon will use.
-  for (const presence of SELECTABLE_PRESENCES) {
-    const face = new Image();
-    face.sizes = dockFace.sizes;
-    Object.assign(face, appIconSources(presence));
-  }
+  // Loaded up front, so the Dock icon's face changes along with the status.
+  for (const presence of SELECTABLE_PRESENCES) preloadFace(presence);
 }

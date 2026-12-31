@@ -34,7 +34,7 @@ function mount({ reducedMotion = false, finePointer = false } = {}) {
   );
   const state = initialState();
   document.body.innerHTML = `<main data-hero>
-    <button type="button" data-hero-icon><img alt="" /><span data-dock-badge></span></button>
+    <button type="button" data-hero-icon><img alt="" /><svg data-bubble-burst><line /></svg><span data-dock-badge></span></button>
     <section data-windows-frame>
       <div data-windows data-front="${state.frontWindow}">
         <div class="hero-slot" data-slot="contacts">${renderContactsWindow(state)}</div>
@@ -173,6 +173,70 @@ describe('the Dock icon', () => {
     $('[data-action="status-menu"]').click();
     $(`[data-action="set-presence"][data-presence="${presence}"]`).click();
     expect($<HTMLImageElement>('[data-hero-icon] img').srcset).toContain(file);
+  });
+
+  it.each([
+    ['available', '/app-icon-idle-256.png', '/app-icon-256.png'],
+    ['away', '/app-icon-away-idle-256.png', '/app-icon-away-256.png'],
+    ['dnd', '/app-icon-dnd-idle-256.png', '/app-icon-dnd-256.png'],
+  ])('puts the duck to sleep in the status %s after a minute without input, and wakes it a second after the next', (presence, asleep, awake) => {
+    const { $ } = mount({ reducedMotion: true });
+    const face = $<HTMLImageElement>('[data-hero-icon] img');
+    $('[data-action="status-menu"]').click();
+    $(`[data-action="set-presence"][data-presence="${presence}"]`).click();
+    vi.advanceTimersByTime(40_000);
+    press(document.body, 'Shift');
+    vi.advanceTimersByTime(59_000);
+    expect(face.srcset).toContain(awake);
+    vi.advanceTimersByTime(1000);
+    expect(face.srcset).toContain(asleep);
+    pointerDown(document.body, 'mouse');
+    vi.advanceTimersByTime(900);
+    expect(face.srcset).toContain(asleep);
+    pointerDown(document.body, 'mouse');
+    vi.advanceTimersByTime(100);
+    expect(face.srcset).toContain(awake);
+  });
+
+  it('keeps the Offline face while the visitor is idle', () => {
+    const { $ } = mount({ reducedMotion: true });
+    $('[data-action="status-menu"]').click();
+    $('[data-action="set-presence"][data-presence="offline"]').click();
+    vi.advanceTimersByTime(60_000);
+    expect($<HTMLImageElement>('[data-hero-icon] img').srcset).toContain('/app-icon-offline-256.png');
+  });
+
+  it.each([
+    ['ran on', () => vi.advanceTimersByTime(60_000)],
+    ['was frozen', () => vi.setSystemTime(Date.now() + 60_000)],
+  ])('shows the duck asleep for a second when the visitor is back after a minute in which the hidden page %s', (_, passAMinute) => {
+    const { $ } = mount({ reducedMotion: true });
+    const face = $<HTMLImageElement>('[data-hero-icon] img');
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    document.dispatchEvent(new Event('visibilitychange'));
+    passAMinute();
+    hidden.mockReturnValue(false);
+    document.dispatchEvent(new Event('visibilitychange'));
+    vi.advanceTimersByTime(900);
+    expect(face.srcset).toContain('/app-icon-idle-256.png');
+    vi.advanceTimersByTime(100);
+    expect(face.srcset).toContain('/app-icon-256.png');
+  });
+
+  it.each([
+    ['bursts the bubble as the duck wakes up', false, true],
+    ['bursts no bubble under reduced motion', true, false],
+  ])('%s', (_, reducedMotion, bursts) => {
+    const { $ } = mount({ reducedMotion });
+    intersect(true);
+    const animate = vi.spyOn(Element.prototype, 'animate');
+    const drop = $('[data-bubble-burst] line');
+    pointerDown(document.body, 'mouse');
+    vi.advanceTimersByTime(60_000);
+    expect(animate.mock.contexts).not.toContain(drop);
+    pointerDown(document.body, 'mouse');
+    vi.advanceTimersByTime(1000);
+    expect(animate.mock.contexts.includes(drop)).toBe(bursts);
   });
 });
 

@@ -2,9 +2,9 @@
 import type { Presence } from '../hero/types';
 import AppIcon from './AppIcon.astro';
 
-// The app icon as it sits in the Dock, with the face of the visitor's status and the unread badge. `--dock-icon` is the
-// icon artwork's size, not the Dock tile's: macOS draws the artwork at 824/1024 of the tile. The badge is sized from it,
-// so it keeps the captured proportions at every icon size.
+// The app icon as it sits in the Dock, with the face of the visitor's status, the burst of the sleeping duck's bubble and
+// the unread badge. `--dock-icon` is the icon artwork's size, not the Dock tile's: macOS draws the artwork at 824/1024 of
+// the tile. The badge is sized from it, so it keeps the captured proportions at every icon size.
 interface Props {
   presence: Presence;
   unread: number;
@@ -13,10 +13,24 @@ interface Props {
 }
 
 const { presence, unread, size, sizes } = Astro.props;
+
+// The drops of Ducko's `BubblePop`, in the units of the 1024-unit artwork. They stay invisible until the duck wakes up.
+const DROP_COUNT = 9;
+const DROP_ROTATION = 17.2; // 0.3 rad in Ducko
+const dropAngles = Array.from({ length: DROP_COUNT }, (_, drop) => (drop / DROP_COUNT) * 360 + DROP_ROTATION);
 ---
 
 <span class="relative block size-(--dock-icon)" style={size ? `--dock-icon:${size}px` : undefined}>
   <AppIcon size={size ?? 96} {presence} {sizes} class="size-full drop-shadow-[0_12px_24px_rgb(0_0_0/0.25)]" />
+  <svg viewBox="0 0 1024 1024" aria-hidden="true" class="pointer-events-none absolute inset-0 size-full" data-bubble-burst>
+    <g transform="translate(777 716)" stroke="white" stroke-width="22" stroke-linecap="round">
+      {dropAngles.map((angle) => (
+        <g transform={`rotate(${angle})`}>
+          <line x1="172" x2="227" opacity="0" />
+        </g>
+      ))}
+    </g>
+  </svg>
   <span
     data-dock-badge
     aria-hidden="true"

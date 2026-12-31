@@ -39,6 +39,6 @@ No capture shows a tab's menu, the red count on the tab bar's overflow button or
 
 No motion is compared yet, because the ducko repo's reference mode can't record clips. `motion.json` lists the clips to record.
 
-The motion Ducko's source defines is ported as is: the Contacts window's resize with its row slide (AppKit's 0.2 s per 150 pt, ease-in-out), the group chevron (0.2 s) and the tabs gliding to a new place (0.2 s, ease-in-out). When a tab closes, the others take its space at once. The clips will check it all.
+The motion Ducko's source defines is ported as is: the Contacts window's resize with its row slide (AppKit's 0.2 s per 150 pt, ease-in-out), the group chevron (0.2 s), the tabs gliding to a new place (0.2 s, ease-in-out) and the burst of the sleeping duck's bubble (0.32 s, which Ducko draws in 8 frames). When a tab closes, the others take its space at once. The clips will check all of it but the burst, which none covers yet.
 
 macOS draws the rest, and Ducko's source says nothing about it: menus and popovers opening and closing, the Dock bounce and badge, window activation, and the chat window opening and closing. The clips are what that motion will be tuned against. None covers the emoji picker, the list of reactions or a tab's menu yet.
