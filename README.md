@@ -4,7 +4,7 @@ The website for [Ducko](https://github.com/ducko-im/ducko) at [ducko.im](https:/
 
 ## Prerequisites
 
-- Node.js 22 (22.22.3+), 24 (24.16+) or 26.3+
+- Node.js 22 (22.23.4+), 24 (24.16+) or 26.3+
 - pnpm
 
 ## Setup
